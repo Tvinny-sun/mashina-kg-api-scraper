@@ -223,7 +223,5 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Project output files
-output/*.csv
-output/*.xlsx
-output/*.db
+output/*
 !output/.gitkeep
