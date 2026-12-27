@@ -9,7 +9,7 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 
-BASE_API_URL = "https://mashina.kg/api/mbank-proxy/v1/ads/listings?category_id=1&sort_by=created_at&order=desc&page=2&size=21"
+BASE_API_URL = "https://mashina.kg/api/mbank-proxy/v1"
 LISTINGS_ENDPOINT = "ads/listings"
 
 
@@ -74,4 +74,4 @@ def run(
 
 
 if __name__ == "__main__":
-  run(start_page=1, max_pages=3, page_size=21, category_id=1)
+  run(start_page=1, max_pages=3, page_size=50, category_id=1)
