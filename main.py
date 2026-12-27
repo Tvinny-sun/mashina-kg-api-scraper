@@ -37,10 +37,10 @@ def parse_args() -> argparse.Namespace:
         description="Mashina.kg Catalog JSON API Scraper"
     )
     parser.add_argument(
-        "--start-page",
-        type=int,
+        "--proxy",
+        type=str,
         default=None,
-        help="Page number to start from (defaults to last saved checkpoint + 1)",
+        help="Optional HTTP/SOCKS5 proxy URL or comma-separated list (e.g. http://p1:8080,http://p2:8080)",
     )
     parser.add_argument(
         "--max-pages",
@@ -104,7 +104,7 @@ def run(
         base_url=BASE_API_URL,
         delay=delay,
         referer=f"{BASE_SITE_URL}/",
-        proxy=proxy,
+        proxies=proxy,
     )
 
     try:

@@ -12,7 +12,9 @@ from src.config import (
     RETRY_BACKOFF,
     RETRY_STATUS_FORCELIST,
     RETRY_TOTAL,
+    USER_AGENTS,
 )
+
 
 
 class ApiClient:
@@ -22,27 +24,31 @@ class ApiClient:
         delay: float = DEFAULT_DELAY,
         referer: str | None = None,
         timeout: int = DEFAULT_TIMEOUT,
-        proxy: str | None = None,
+        proxies: list[str] | str | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.delay = delay
         self.timeout = timeout
         self._has_requested = False
-        self.session = self._create_session(referer, proxy)
 
-    def _create_session(
-        self,
-        referer: str | None = None,
-        proxy: str | None = None,
-    ) -> requests.Session:
+        if isinstance(proxies, str):
+            self.proxies = [p.strip() for p in proxies.split(",") if p.strip()]
+        else:
+            self.proxies = list(proxies) if proxies else []
+
+        self.session = self._create_session(referer)
+
+    def _create_session(self, referer: str | None = None) -> requests.Session:
         session = requests.Session()
         headers = DEFAULT_HEADERS.copy()
+        headers["User-Agent"] = random.choice(USER_AGENTS)
         if referer:
             headers["Referer"] = referer
         session.headers.update(headers)
 
-        if proxy:
-            session.proxies.update({"http": proxy, "https": proxy})
+        if self.proxies:
+            chosen_proxy = random.choice(self.proxies)
+            session.proxies.update({"http": chosen_proxy, "https": chosen_proxy})
 
         retry_strategy = Retry(
             total=RETRY_TOTAL,
