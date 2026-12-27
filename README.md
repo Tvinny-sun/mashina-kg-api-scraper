@@ -9,7 +9,7 @@ A fast, resilient Python scraper for extracting vehicle listings from **mashina.
 
 ## Key Features
 
-- **Direct JSON API Extraction:** Collects clean vehicle attributes (make, model, production year, price, mileage, and listing link) straight from backend endpoints.
+- **Direct JSON API Extraction:** Collects clean vehicle attributes (make, model, production year, price, and listing link) straight from backend endpoints.
 - **Incremental SQLite Storage & Checkpoints:** Persists records with `id`-based upsert deduplication and tracks page state in a local database, allowing interrupted runs to resume seamlessly.
 - **Network & Rate-Limit Resilience:** Maintains persistent HTTP sessions with custom headers, configurable delays, and automatic retries for transient server or throttling responses (`429`, `500`, `502`, `503`).
 - **Flexible CLI Control:** Supports command-line flags to customize starting page, page limits, batch size, category filtering, or database state resets.
