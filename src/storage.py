@@ -8,8 +8,10 @@ class ScraperStorage:
     def __init__(self, db_path: str = "output/mashina_cars.db"):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.db_path)
+        self.conn = sqlite3.connect(self.db_path, timeout=30.0)
         self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL;")
+        self.conn.execute("PRAGMA synchronous=NORMAL;")
         self._init_tables()
 
     def _init_tables(self) -> None:
@@ -99,17 +101,26 @@ class ScraperStorage:
                 (self._state_key(category_id), str(page)),
             )
 
-    def reset_state(self, category_id: int | None = None) -> None:
+    def reset_state(
+        self, category_id: int | None = None, purge_data: bool = False
+    ) -> None:
         with self.conn:
             if category_id is not None:
                 self.conn.execute(
                     "DELETE FROM state WHERE key = ?",
                     (self._state_key(category_id),),
                 )
+                if purge_data:
+                    self.conn.execute(
+                        "DELETE FROM cars WHERE category_id = ?",
+                        (category_id,),
+                    )
             else:
                 self.conn.execute(
                     "DELETE FROM state WHERE key LIKE 'last_page_cat_%' OR key = 'last_page'"
                 )
+                if purge_data:
+                    self.conn.execute("DELETE FROM cars")
 
     def get_all_cars(self, category_id: int | None = None) -> list[dict]:
         return list(self.iter_cars(category_id=category_id))

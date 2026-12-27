@@ -83,6 +83,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Reset saved checkpoint progress for the selected category and start from page 1",
     )
+    parser.add_argument(
+        "--purge",
+        action="store_true",
+        help="Delete previously saved listings for the selected category before scraping (implies --reset)",
+    )
     return parser.parse_args()
 
 
@@ -95,6 +100,7 @@ def run(
     proxy: str | None = None,
     output_dir: str = "output",
     reset: bool = False,
+    purge: bool = False,
 ) -> None:
     out_dir = Path(output_dir)
     setup_logging(out_dir)
@@ -109,7 +115,7 @@ def run(
 
     try:
         if reset:
-            storage.reset_state(category_id)
+            storage.reset_state(category_id, purge_data=purge)
             logging.info(
                 f"Checkpoint reset for category {category_id}. Starting from page 1."
             )
@@ -207,4 +213,5 @@ if __name__ == "__main__":
         proxy=args.proxy,
         output_dir=args.output_dir,
         reset=args.reset,
+        purge=args.purge,
     )
