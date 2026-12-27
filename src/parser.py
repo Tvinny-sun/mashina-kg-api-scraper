@@ -38,11 +38,11 @@ def parse_car_item(item: dict) -> dict:
       or extract_model(title, str(brand))
   )
   
-  slug = str(item.get("slug", "")).lstrip("/")
+  slug = str(item.get("slug", "")).strip("/")
   if slug.startswith("details/"):
     ad_url = f"https://mashina.kg/{slug}"
   elif slug:
-    ad_url = f"https://mashina.kg{slug}"
+    ad_url = f"https://mashina.kg/details/{slug}"
   else:
     ad_url = ""
 
