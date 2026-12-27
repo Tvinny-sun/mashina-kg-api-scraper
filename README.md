@@ -81,7 +81,8 @@ Supported CLI arguments:
 - `--max-pages` — maximum number of pages to fetch during the current run.
 - `--size` — number of listings requested per API page.
 - `--category-id` — numeric category identifier on the target platform.
-- `--reset` — clears existing SQLite checkpoint state to restart from scratch.
+- `--output-dir` — custom directory path for saving the SQLite database and exported CSV/XLSX files (default: `output/`).
+- `--reset` — clears saved SQLite checkpoint state for the selected category to restart from page 1.
 
 ## Disclaimer
 This project was created strictly for educational and portfolio demonstration purposes. The author assumes no responsibility for any misuse of the code or violation of third-party website policies. Before running the scraper, ensure that your actions comply with the target website's Terms of Service and do not place excessive load on its servers.
