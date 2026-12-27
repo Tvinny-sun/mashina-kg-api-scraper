@@ -38,7 +38,7 @@ def run(
     try:
       data = client.get_json(LISTINGS_ENDPOINT, params=params)
     except Exception as e:
-      logging.error(f"Помилка на сторінці {current_page}: {e}")
+      logging.error(f"Error on page {current_page}: {e}")
       break
 
     items = data.get("items") or []
@@ -46,15 +46,15 @@ def run(
     total_ads = data.get("total", 0)
 
     if not items:
-      logging.info("Список оголошень порожній. Завершення збору.")
+      logging.info("Listing items are empty. Finishing scraping.")
       break
 
     for item in items:
       all_cars.append(parse_car_item(item))
 
     logging.info(
-        f"Сторінка {current_page}/{total_pages} | Зібрано: {len(all_cars)}"
-        f" (всього на сайті: {total_ads})"
+        f"Page {current_page}/{total_pages} | Collected: {len(all_cars)}"
+        f" (total on site: {total_ads})"
     )
 
     if current_page % 50 == 0 and all_cars:
@@ -69,7 +69,7 @@ def run(
     save_to_csv(all_cars, "output/mashina_cars.csv")
     save_to_xlsx(all_cars, "output/mashina_cars.xlsx")
     logging.info(
-        f"Готово! Успішно збережено {len(all_cars)} записів у папку output/"
+        f"Done! Successfully saved {len(all_cars)} records to the output/ folder."
     )
 
 
