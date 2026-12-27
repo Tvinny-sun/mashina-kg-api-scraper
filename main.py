@@ -70,7 +70,7 @@ def parse_args() -> argparse.Namespace:
         "--proxy",
         type=str,
         default=None,
-        help="Optional HTTP/SOCKS5 proxy URL (e.g. http://user:pass@host:port)",
+        help="Optional HTTP/SOCKS5 proxy URL or comma-separated list (e.g. http://p1:8080,http://p2:8080)",
     )
     parser.add_argument(
         "--output-dir",
