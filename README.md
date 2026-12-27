@@ -6,7 +6,7 @@
 [![OpenPyXL](https://img.shields.io/badge/OpenPyXL-Excel-217346?style=for-the-badge&logo=microsoft-excel&logoColor=white)](https://openpyxl.readthedocs.io/en/stable/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
-A fast, resilient Python scraper for extracting vehicle listings from **mashina.kg** via direct requests to its internal JSON API (`requests.Session`), eliminating the overhead of headless browser automation.
+A fast, resilient Python scraper for extracting vehicle listings from **[mashina.kg](https://mashina.kg)** via direct requests to its internal JSON API (`requests.Session`), eliminating the overhead of headless browser automation.
 
 ## Key Features
 
