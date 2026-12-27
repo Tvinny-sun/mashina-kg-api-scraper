@@ -46,12 +46,14 @@ mashina-kg-api-scraper/
 ├── assets/
 │   └── excel_preview.png   # Sample screenshot of formatted spreadsheet
 ├── src/
+│   ├── __init__.py         # Marks src as a Python package
 │   ├── config.py           # Centralized URLs, headers, timeouts, and retry settings
 │   ├── client.py           # HTTP session, proxy support, custom headers, and retry backoff
 │   ├── parser.py           # Raw JSON normalization into structured dicts
 │   ├── storage.py          # SQLite persistence, auto-migration, checkpoints, and deduplication
 │   └── exporter.py         # Export routines for CSV and styled XLSX files
 ├── tests/
+│   ├── __init__.py         # Enables unittest test discovery
 │   └── test_parser.py      # Unit tests for parser normalization and missing fields
 ├── output/                 # Auto-created directory for DB, logs, and exports (gitignored)
 ├── main.py                 # CLI entry point with argument parsing and dual logging
@@ -111,6 +113,7 @@ mashina-kg-api-scraper/
 - `--proxy` — optional HTTP/SOCKS5 proxy URL (e.g. `http://user:pass@host:port`).
 - `--output-dir` — custom directory path for saving SQLite DB, logs, and exported CSV/XLSX files (default: `output/`).
 - `--reset` — clears saved SQLite checkpoint state for the selected category to restart from page 1.
+- `--purge` — deletes all previously saved listings for the selected category from SQLite before scraping (implies `--reset`).
 
 ## Disclaimer
 

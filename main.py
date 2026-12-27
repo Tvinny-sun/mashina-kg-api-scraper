@@ -140,8 +140,8 @@ def run(
 
             params = {
                 "category_id": category_id,
-                "sort_by": "created_at",
-                "order": "desc",
+                "sort_by": "id",
+                "order": "asc",
                 "page": current_page,
                 "size": page_size,
             }
