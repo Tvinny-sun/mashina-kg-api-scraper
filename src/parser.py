@@ -1,3 +1,20 @@
+import re
+
+def extract_model(title: str, brand: str) -> str:
+  if not title:
+    return ""
+
+  clean_title = title.strip()
+  if brand:
+    pattern = re.compile(
+        rf"^{re.escape(brand.replace('-', ' '))}\s+|^{re.escape(brand)}\s+",
+        re.IGNORECASE,
+    )
+    clean_title = pattern.sub("", clean_title, count=1).strip()
+
+  parts = clean_title.split()
+  return parts[0] if parts else ""
+
 def parse_car_item(item: dict) -> dict:
   analytics = item.get("analytics_params") or {}
   prices = item.get("prices") or []
@@ -12,23 +29,26 @@ def parse_car_item(item: dict) -> dict:
     price_currency = item.get("currency", "USD")
 
   brand = analytics.get("brand") or item.get("brand") or ""
-  model = analytics.get("model") or item.get("model") or ""
   year = analytics.get("year") or item.get("year") or ""
   title = item.get("title", "")
 
-  if not brand and title:
-    parts = title.split()
-    brand = parts[0] if len(parts) > 0 else ""
-    if not model and len(parts) > 1:
-      model = parts[1]
-
-  slug = item.get("slug", "")
-  ad_id = item.get("id", "")
-  ad_url = f"https://mashina.kg{slug}" if slug else ""
+  model = (
+      analytics.get("model")
+      or item.get("model")
+      or extract_model(title, str(brand))
+  )
+  
+  slug = str(item.get("slug", "")).lstrip("/")
+  if slug.startswith("details/"):
+    ad_url = f"https://mashina.kg/{slug}"
+  elif slug:
+    ad_url = f"https://mashina.kg{slug}"
+  else:
+    ad_url = ""
 
   return {
-      "id": ad_id,
-      "brand": brand,
+      "id": item.get("id", ""),
+      "brand": str(brand).capitalize(),
       "model": model,
       "year": year,
       "title": title,

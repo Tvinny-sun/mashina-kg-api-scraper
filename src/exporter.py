@@ -72,7 +72,7 @@ def style_worksheet(ws, max_width: int = 48) -> None:
             continue
         letter = get_column_letter(idx)
         longest = max((len(str(c.value or "")) for c in col), default=10)
-        ws.column_dimensions[letter].width = min(longest + 4, max_width)
+        ws.column_dimensions[letter].width = min(max(longest + 6, 11), max_width)
 
 
 def save_to_xlsx(rows: list[dict], filepath: str) -> None:
