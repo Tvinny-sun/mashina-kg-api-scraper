@@ -8,7 +8,7 @@ from openpyxl.cell.cell import Cell
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-MAX_STYLED_ROWS = 50_000
+from src.config import MAX_STYLED_ROWS
 
 
 def save_to_csv(rows: Iterable[dict], filepath: str) -> int:
@@ -51,6 +51,7 @@ def style_worksheet(ws, max_width: int = 48) -> None:
     ws.auto_filter.ref = ws.dimensions
 
     col_map = {str(c.value).lower(): idx for idx, c in enumerate(ws[1], start=1)}
+    centered_cols = ("year", "currency", "id", "category_id", "scraped_at")
 
     for r_idx, row in enumerate(ws.iter_rows(min_row=2), start=2):
         shaded = r_idx % 2 == 0
@@ -66,7 +67,7 @@ def style_worksheet(ws, max_width: int = 48) -> None:
                 p_cell.number_format = "#,##0"
                 p_cell.alignment = Alignment(horizontal="right", vertical="center")
 
-        for center_col in ("year", "currency", "id"):
+        for center_col in centered_cols:
             if center_col in col_map:
                 ws.cell(row=r_idx, column=col_map[center_col]).alignment = Alignment(
                     horizontal="center", vertical="center"
