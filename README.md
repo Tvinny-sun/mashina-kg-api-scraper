@@ -34,13 +34,15 @@ mashina-kg-api-scraper/
 
 ## Console Output
 ```text
-Fetching API page 1...
-Fetching API page 2...
-...
---- Scraping Summary ---
-Total listings collected: 500
-Files saved to 'output/' (CSV, XLSX).
+13:20:18 | INFO | Page 1/1071 | Collected: 51 (total on site: 53512)
+13:20:21 | INFO | Page 2/1071 | Collected: 101 (total on site: 53512)
+13:20:24 | INFO | Page 3/1071 | Collected: 151 (total on site: 53512)
+13:20:25 | INFO | Done! Successfully saved 151 records to the output/ folder.
 ```
+
+## Example Output
+
+![Styled Excel Output](assets/excel_preview.png)
 
 ## How to Run
 1. Clone the repository and navigate to the project folder:
