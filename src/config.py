@@ -1,5 +1,5 @@
 BASE_SITE_URL = "https://mashina.kg"
-BASE_API_URL = "https://mashina.kg"
+BASE_API_URL = "https://mashina.kg/api/mbank-proxy/v1"
 LISTINGS_ENDPOINT = "ads/listings"
 
 DEFAULT_DELAY = 1.1
