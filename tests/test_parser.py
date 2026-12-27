@@ -1,6 +1,6 @@
 import unittest
 
-from src.parser import normalize_brand, parse_car_item
+from src.parser import build_listing_url, guess_model, normalize_brand, parse_car_item
 
 
 class TestParser(unittest.TestCase):
@@ -9,6 +9,20 @@ class TestParser(unittest.TestCase):
         self.assertEqual(normalize_brand("mercedes-benz"), "Mercedes-Benz")
         self.assertEqual(normalize_brand("toyota"), "Toyota")
         self.assertEqual(normalize_brand(None), "")
+
+    def test_guess_model_from_title(self):
+        self.assertEqual(guess_model("BMW X5 2020", "BMW"), "X5")
+        self.assertEqual(
+            guess_model("Mercedes-Benz E-Class 2018", "Mercedes-Benz"), "E-Class"
+        )
+        self.assertEqual(guess_model("Toyota", "Toyota"), "")
+        self.assertEqual(guess_model("", "BMW"), "")
+
+    def test_build_listing_url(self):
+        expected = "https://mashina.kg/details/bmw-x5-12345"
+        self.assertEqual(build_listing_url("bmw-x5-12345"), expected)
+        self.assertEqual(build_listing_url("/details/bmw-x5-12345/"), expected)
+        self.assertEqual(build_listing_url(None), "")
 
     def test_parse_full_item(self):
         raw = {
@@ -27,22 +41,24 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed["year"], 2020)
         self.assertEqual(parsed["price"], 35000.0)
         self.assertEqual(parsed["currency"], "USD")
-        self.assertEqual(parsed["url"], "https://mashina.kg"+ "/details/bmw-x5-12345")
+        self.assertEqual(parsed["url"], "https://mashina.kg/details/bmw-x5-12345")
         self.assertTrue(parsed["scraped_at"].endswith("Z"))
 
-    def test_parse_missing_fields_without_crash(self):
+    def test_parse_missing_and_invalid_fields_without_crash(self):
         raw = {
-            "id": 999,
-            "title": "Toyota Camry",
-            "price": 15000,
+            "id": "999",
+            "title": "Toyota Camry 2015",
+            "brand": "toyota",
+            "price": "договірна",
+            "year": "N/A",
         }
         parsed = parse_car_item(raw, category_id=2)
 
         self.assertEqual(parsed["id"], 999)
         self.assertEqual(parsed["category_id"], 2)
-        self.assertEqual(parsed["brand"], "")
-        self.assertEqual(parsed["model"], "")
-        self.assertEqual(parsed["price"], 15000.0)
+        self.assertEqual(parsed["brand"], "Toyota")
+        self.assertEqual(parsed["model"], "Camry")
+        self.assertIsNone(parsed["price"])
         self.assertEqual(parsed["currency"], "")
         self.assertIsNone(parsed["year"])
         self.assertEqual(parsed["url"], "")

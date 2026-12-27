@@ -51,7 +51,7 @@ def guess_model(heading: str, make: str) -> str:
     if not cleaned or not make:
         return ""
     rx = re.compile(
-        rf"^{re.escape(make.replace('-', ' '))}\s+|^{re.escape(make)}\s+",
+        rf"^{re.escape(make.replace('-', ' '))}(?:\s+|$)|^{re.escape(make)}\s+",
         re.IGNORECASE,
     )
     cleaned = rx.sub("", cleaned, count=1).strip()
