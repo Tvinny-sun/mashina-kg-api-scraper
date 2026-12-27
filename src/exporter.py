@@ -1,21 +1,34 @@
 import csv
+from collections.abc import Iterable
+from itertools import chain
 from pathlib import Path
+
 from openpyxl import Workbook
 from openpyxl.cell.cell import Cell
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+MAX_STYLED_ROWS = 50_000
 
-def save_to_csv(rows: list[dict], filepath: str) -> None:
-    if not rows:
-        return
+
+def save_to_csv(rows: Iterable[dict], filepath: str) -> int:
+    iterator = iter(rows)
+    first = next(iterator, None)
+    if first is None:
+        return 0
+
     target = Path(filepath)
     target.parent.mkdir(parents=True, exist_ok=True)
 
+    count = 0
     with open(target, "w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=rows[0].keys(), delimiter=";")
+        writer = csv.DictWriter(f, fieldnames=list(first.keys()), delimiter=";")
         writer.writeheader()
-        writer.writerows(rows)
+        for row in chain([first], iterator):
+            writer.writerow(row)
+            count += 1
+
+    return count
 
 
 def style_worksheet(ws, max_width: int = 48) -> None:
@@ -75,21 +88,47 @@ def style_worksheet(ws, max_width: int = 48) -> None:
         ws.column_dimensions[letter].width = min(max(longest + 6, 11), max_width)
 
 
-def save_to_xlsx(rows: list[dict], filepath: str) -> None:
-    if not rows:
-        return
+def save_to_xlsx(
+    rows: Iterable[dict],
+    filepath: str,
+    max_styled_rows: int = MAX_STYLED_ROWS,
+) -> int:
+    iterator = iter(rows)
+    first = next(iterator, None)
+    if first is None:
+        return 0
+
     target = Path(filepath)
     target.parent.mkdir(parents=True, exist_ok=True)
+    cols = list(first.keys())
 
-    wb = Workbook()
-    ws = wb.active
-    assert ws is not None
-    ws.title = "Catalog"
+    buffered: list[dict] = []
+    use_write_only = False
 
-    cols = list(rows[0].keys())
+    for item in chain([first], iterator):
+        buffered.append(item)
+        if len(buffered) > max_styled_rows:
+            use_write_only = True
+            break
+
+    if not use_write_only:
+        wb = Workbook()
+        ws = wb.active
+        assert ws is not None
+        ws.title = "Catalog"
+        ws.append(cols)
+        for item in buffered:
+            ws.append([item.get(k) if item.get(k) is not None else "" for k in cols])
+        style_worksheet(ws)
+        wb.save(target)
+        return len(buffered)
+
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet(title="Catalog")
     ws.append(cols)
-    for item in rows:
-        ws.append([item.get(k, "") for k in cols])
-
-    style_worksheet(ws)
+    count = 0
+    for item in chain(buffered, iterator):
+        ws.append([item.get(k) if item.get(k) is not None else "" for k in cols])
+        count += 1
     wb.save(target)
+    return count
