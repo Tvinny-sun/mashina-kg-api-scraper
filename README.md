@@ -1,54 +1,69 @@
-Mashina.kg Catalog API Scraper
+# Mashina.kg Catalog API Scraper
 
-Швидкий асинхронно-стійкий парсер каталогу оголошень з mashina.kg, побудований на основі прямих запитів до внутрішнього JSON API (requests.Session) без використання важкої браузерної автоматизації.
+[![Python](https://img.shields.io/badge/python-%233670A0.svg?style=for-the-badge&logo=python&logoColor=ffdd54)](https://www.python.org/)
+[![Requests](https://shields.io)](https://readthedocs.io)
+[![OpenPyXL](https://shields.io)](https://readthedocs.io)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
-Можливості
+A fast, resilient Python scraper for extracting vehicle listings from **mashina.kg** via direct requests to its internal JSON API (`requests.Session`), eliminating the overhead of headless browser automation.
 
-• Збір даних через API: отримання марки, моделі, року випуску, ціни, пробігу та прямого посилання на оголошення.
-• Стійкість до збоїв: автоматичні повторні спроби (retries) при тимчасових помилках сервера (429, 500, 502, 503) та контрольовані паузи між запитами.
-• Експорт у зручні формати: збереження результатів у .csv (UTF-8 з BOM для коректного відкриття в Excel) та .xlsx.
+## Key Features
+* **Direct JSON API Extraction:** Fetches structured listing data—including brand, model, manufacture year, price, mileage, and direct listing URLs—straight from API endpoints.
+* **Network & Rate-Limit Resilience:** Uses persistent HTTP sessions with custom headers, controlled request delays, and automatic retry logic for temporary server or rate-limit errors (`429`, `500`, `502`, `503`).
+* **Clean Modular Architecture:** Separates HTTP transport, JSON payload parsing, and file export into dedicated modules for easy maintenance and scaling.
+* **Business-Ready Export:** Saves extracted records into `.csv` (encoded in `UTF-8 with BOM` for seamless opening in Excel) and structured `.xlsx` spreadsheets inside the `output/` directory.
 
-Технологічний стек
+## Technologies
+* **Python 3.11+**
+* **Requests** — HTTP session management, custom headers, pagination parameters, and retries
+* **OpenPyXL** — structured Excel (`.xlsx`) spreadsheet generation
 
-• Python 3.11+
-• Requests — робота з HTTP-сесіями, заголовками та параметрами пагінації.
-• OpenPyXL — формування структурованих Excel-таблиць.
-
-Встановлення та запуск(Будьте обачні, використовуючи код):
-
-1. Клонуйте репозиторій та перейдіть у папку проєкту:
-```bash
-git clone https://github.com/Tvinny-sun/mashina-kg-api-scraper
-cd mashina-kg-api-scraper
-```
-2. Створіть та активуйте віртуальне середовище:
-```bash
-python -m venv .venv
-```
-# Windows:
-```
-.venv\Scripts\activate
-```
-# Linux/macOS:
-```
-source .venv/bin/activate
-```
-3. Встановіть залежності:
-```bash
-pip install -r requirements.txt
-```
-4. Запустіть парсер:
-```bash
-python main.py
+## Project Structure
+```text
+mashina-kg-api-scraper/
+├── main.py              # Entry point to configure and run the scraper
+├── src/
+│   ├── client.py        # HTTP client with session setup, headers, and retry handling
+│   ├── parser.py        # Transforms raw JSON responses into clean, structured records
+│   └── exporter.py      # Exports parsed data to CSV (UTF-8-SIG) and XLSX formats
+├── output/              # Generated CSV and Excel files (ignored by Git)
+├── requirements.txt     # Direct project dependencies
+├── LICENSE              # MIT License
+└── README.md            # Project documentation
 ```
 
-Структура проєкту
+## Console Output
+```text
+Fetching API page 1...
+Fetching API page 2...
+...
+--- Scraping Summary ---
+Total listings collected: 500
+Files saved to 'output/' (CSV, XLSX).
+```
 
-• main.py — головний сценарій запуску парсингу.
-• src/client.py — HTTP-клієнт із налаштованою сесією, заголовками та логікою повторних запитів.
-• src/parser.py — перетворення сирого JSON у структуровані записи.
-• src/exporter.py — запис зібраних даних у CSV та XLSX.
+## How to Run
+1. Clone the repository and navigate to the project folder:
+   ```bash
+   git clone https://github.com/Tvinny-sun/mashina-kg-api-scraper
+   cd mashina-kg-api-scraper
+   ```
+2. Create and activate a virtual environment:
+   ```bash
+   python -m venv .venv
+   # For Windows:
+   .venv\Scripts\activate
+   # For macOS/Linux:
+   source .venv/bin/activate
+   ```
+3. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+4. Run the scraper (output files will be saved in the `output/` folder):
+   ```bash
+   python main.py
+   ```
 
-Дисклеймер (Disclaimer)
-
-Цей проєкт створено виключно в навчальних та демонстраційних цілях для портфоліо. Автор не несе відповідальності за будь-яке нецільове використання коду або порушення правил користування сторонніми вебсайтами. Перед запуском переконайтеся, що ваші дії відповідають умовам використання цільового ресурсу (Terms of Service) та не створюють надмірного навантаження на сервери.
+## Disclaimer
+This project was created strictly for educational and portfolio demonstration purposes. The author assumes no responsibility for any misuse of the code or violation of third-party website policies. Before running the scraper, ensure that your actions comply with the target website's Terms of Service and do not place excessive load on its servers.
