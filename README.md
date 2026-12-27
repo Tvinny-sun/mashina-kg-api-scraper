@@ -1,8 +1,8 @@
 # Mashina.kg Catalog API Scraper
 
 [![Python](https://img.shields.io/badge/python-%233670A0.svg?style=for-the-badge&logo=python&logoColor=ffdd54)](https://www.python.org/)
-[![Requests](https://shields.io)](https://readthedocs.io)
-[![OpenPyXL](https://shields.io)](https://readthedocs.io)
+[![Requests](https://img.shields.io/badge/Requests-2CA5E0?style=for-the-badge&logo=python&logoColor=white)](https://requests.readthedocs.io/en/latest/)
+[![OpenPyXL](https://img.shields.io/badge/OpenPyXL-Excel-217346?style=for-the-badge&logo=microsoft-excel&logoColor=white)](https://openpyxl.readthedocs.io/en/stable/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 A fast, resilient Python scraper for extracting vehicle listings from **mashina.kg** via direct requests to its internal JSON API (`requests.Session`), eliminating the overhead of headless browser automation.
