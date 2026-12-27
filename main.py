@@ -37,10 +37,10 @@ def parse_args() -> argparse.Namespace:
         description="Mashina.kg Catalog JSON API Scraper"
     )
     parser.add_argument(
-        "--proxy",
-        type=str,
+        "--start-page",
+        type=int,
         default=None,
-        help="Optional HTTP/SOCKS5 proxy URL or comma-separated list (e.g. http://p1:8080,http://p2:8080)",
+        help="Page to start scraping from (default: resume from last checkpoint)",
     )
     parser.add_argument(
         "--max-pages",
@@ -114,7 +114,7 @@ def run(
     )
 
     try:
-        if reset:
+        if reset or purge:
             storage.reset_state(category_id, purge_data=purge)
             logging.info(
                 f"Checkpoint reset for category {category_id}. Starting from page 1."
@@ -164,7 +164,6 @@ def run(
                 logging.info("No more items returned. Finishing scraping.")
                 break
 
-            parsed_batch = [parse_car_item(item, category_id=category_id) for item in items]
             parsed_batch = [
                 item
                 for raw in items
@@ -210,6 +209,7 @@ def run(
             )
     finally:
         storage.close()
+        client.close()
 
 
 if __name__ == "__main__":
