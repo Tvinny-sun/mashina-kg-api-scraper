@@ -165,6 +165,16 @@ def run(
                 break
 
             parsed_batch = [parse_car_item(item, category_id=category_id) for item in items]
+            parsed_batch = [
+                item
+                for raw in items
+                if (item := parse_car_item(raw, category_id=category_id)).get("id") is not None
+            ]
+            if not parsed_batch:
+                raise ValueError(
+                    f"API returned {len(items)} items on page {current_page}, "
+                    f"but 0 had a valid 'id'. API response schema may have changed."
+                )
             storage.save_checkpoint(parsed_batch, current_page, category_id)
             pages_processed += 1
 

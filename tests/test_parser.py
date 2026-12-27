@@ -40,7 +40,8 @@ class TestParser(unittest.TestCase):
 
         self.assertEqual(parsed["id"], 999)
         self.assertEqual(parsed["category_id"], 2)
-        self.assertEqual(parsed["model"], "Toyota")
+        self.assertEqual(parsed["brand"], "")
+        self.assertEqual(parsed["model"], "")
         self.assertEqual(parsed["price"], 15000.0)
         self.assertEqual(parsed["currency"], "")
         self.assertIsNone(parsed["year"])

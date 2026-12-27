@@ -48,14 +48,13 @@ def normalize_brand(raw: Any) -> str:
 
 def guess_model(heading: str, make: str) -> str:
     cleaned = heading.strip()
-    if not cleaned:
+    if not cleaned or not make:
         return ""
-    if make:
-        rx = re.compile(
-            rf"^{re.escape(make.replace('-', ' '))}\s+|^{re.escape(make)}\s+",
-            re.IGNORECASE,
-        )
-        cleaned = rx.sub("", cleaned, count=1).strip()
+    rx = re.compile(
+        rf"^{re.escape(make.replace('-', ' '))}\s+|^{re.escape(make)}\s+",
+        re.IGNORECASE,
+    )
+    cleaned = rx.sub("", cleaned, count=1).strip()
     tokens = cleaned.split()
     return tokens[0] if tokens else ""
 
@@ -86,7 +85,7 @@ def parse_car_item(record: dict, category_id: int = 1) -> dict:
     )
 
     return {
-        "id": record.get("id"),
+        "id": cast_int(record.get("id")),
         "category_id": category_id,
         "brand": normalize_brand(raw_make),
         "model": str(raw_model).strip(),
