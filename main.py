@@ -1,7 +1,9 @@
+import argparse
 import logging
 from src.client import ApiClient
 from src.exporter import save_to_csv, save_to_xlsx
 from src.parser import parse_car_item
+from src.storage import ScraperStorage
 
 logging.basicConfig(
     level=logging.INFO,
@@ -12,66 +14,126 @@ logging.basicConfig(
 BASE_API_URL = "https://mashina.kg/api/mbank-proxy/v1"
 LISTINGS_ENDPOINT = "ads/listings"
 
+def parse_args() -> argparse.Namespace:
+  parser = argparse.ArgumentParser(
+      description="Mashina.kg Catalog JSON API Scraper"
+  )
+  parser.add_argument(
+      "--start-page",
+      type=int,
+      default=None,
+      help="Page number to start from (defaults to last saved checkpoint + 1)",
+  )
+  parser.add_argument(
+      "--max-pages",
+      type=int,
+      default=None,
+      help="Maximum number of pages to scrape in this run (None = all pages)",
+  )
+  parser.add_argument(
+      "--size",
+      type=int,
+      default=50,
+      help="Number of listings per API request (default: 50)",
+  )
+  parser.add_argument(
+      "--category-id",
+      type=int,
+      default=1,
+      help="Vehicle category ID (1 = passenger cars)",
+  )
+  parser.add_argument(
+      "--reset",
+      action="store_true",
+      help="Reset saved checkpoint progress and start from page 1",
+  )
+  return parser.parse_args()
 
 def run(
-    start_page: int = 1,
-    max_pages: int | None = 3,
-    page_size: int = 21,
+    start_page: int | None = None,
+    max_pages: int | None = None,
+    page_size: int = 50,
     category_id: int = 1,
-):
+    reset: bool = False,
+) -> None:
+  storage = ScraperStorage("output/mashina_cars.db")
   client = ApiClient(base_url=BASE_API_URL, delay=1.1)
-  all_cars = []
-  current_page = start_page
 
-  while True:
-    if max_pages is not None and current_page > (start_page + max_pages - 1):
-      break
+  if reset:
+    storage.reset_state()
+    logging.info("Checkpoint reset. Starting from page 1.")
 
-    params = {
-        "category_id": category_id,
-        "sort_by": "created_at",
-        "order": "desc",
-        "page": current_page,
-        "size": page_size,
-    }
+  if start_page is not None:
+    current_page = start_page
+  else:
+    last_saved = storage.get_last_page()
+    current_page = last_saved + 1
+    if last_saved > 0:
+      logging.info(
+          f"Checkpoint found: resuming from page {current_page} ({storage.count_cars()} unique cars already in DB)."
+      )
 
-    try:
-      data = client.get_json(LISTINGS_ENDPOINT, params=params)
-    except Exception as e:
-      logging.error(f"Error on page {current_page}: {e}")
-      break
+  pages_processed = 0
 
-    items = data.get("items") or []
-    total_pages = data.get("pages", 1)
-    total_ads = data.get("total", 0)
+  try:
+    while True:
+      if max_pages is not None and pages_processed >= max_pages:
+        break
 
-    if not items:
-      logging.info("Listing items are empty. Finishing scraping.")
-      break
+      params = {
+          "category_id": category_id,
+          "sort_by": "created_at",
+          "order": "desc",
+          "page": current_page,
+          "size": page_size,
+      }
 
-    for item in items:
-      all_cars.append(parse_car_item(item))
+      try:
+        data = client.get_json(LISTINGS_ENDPOINT, params=params)
+      except Exception as e:
+        logging.error(
+            f"Error on page {current_page}: {e}. Progress safely saved at page {current_page - 1}."
+        )
+        break
 
-    logging.info(
-        f"Page {current_page}/{total_pages} | Collected: {len(all_cars)}"
-        f" (total on site: {total_ads})"
-    )
+      items = data.get("items") or []
+      total_pages = data.get("pages", 1)
+      total_ads = data.get("total", 0)
 
-    if current_page % 50 == 0 and all_cars:
-      save_to_csv(all_cars, "output/mashina_cars_backup.csv")
+      if not items:
+        logging.info("No more items returned. Finishing scraping.")
+        break
 
-    if current_page >= total_pages:
-      break
+      parsed_batch = [parse_car_item(item) for item in items]
+      storage.save_checkpoint(parsed_batch, current_page)
+      pages_processed += 1
 
-    current_page += 1
+      logging.info(
+          f"Page {current_page}/{total_pages} | Unique in DB: {storage.count_cars()}"
+          f" (total on site: {total_ads})"
+      )
 
-  if all_cars:
-    save_to_csv(all_cars, "output/mashina_cars.csv")
-    save_to_xlsx(all_cars, "output/mashina_cars.xlsx")
-    logging.info(
-        f"Done! Successfully saved {len(all_cars)} records to the output/ folder."
-    )
+      if current_page >= total_pages:
+        break
 
+      current_page += 1
+
+    all_cars = storage.get_all_cars()
+    if all_cars:
+      save_to_csv(all_cars, "output/mashina_cars.csv")
+      save_to_xlsx(all_cars, "output/mashina_cars.xlsx")
+      logging.info(
+          f"Done! Successfully exported {len(all_cars)} unique records to CSV and XLSX."
+      )
+  finally:
+    storage.close()
 
 if __name__ == "__main__":
-  run(start_page=1, max_pages=3, page_size=50, category_id=1)
+  args = parse_args()
+  run(
+      start_page=args.start_page,
+      max_pages=args.max_pages,
+      page_size=args.size,
+      category_id=args.category_id,
+      reset=args.reset,
+  )
