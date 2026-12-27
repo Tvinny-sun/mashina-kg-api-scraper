@@ -17,6 +17,9 @@ from src.storage import ScraperStorage
 
 
 def setup_logging(output_dir: Path) -> None:
+    if logging.getLogger().handlers:
+        return
+
     output_dir.mkdir(parents=True, exist_ok=True)
     log_file = output_dir / "scraper.log"
 
@@ -28,7 +31,6 @@ def setup_logging(output_dir: Path) -> None:
             logging.StreamHandler(),
             logging.FileHandler(log_file, encoding="utf-8"),
         ],
-        force=True,
     )
 
 
@@ -123,13 +125,13 @@ def run(
         if start_page is not None:
             current_page = start_page
         else:
-            last_saved = storage.get_last_page(category_id)
-            current_page = last_saved + 1
+            last_saved = storage.get_last_page(category_id, page_size=page_size)
+            current_page = last_saved if last_saved > 0 else 1
             if last_saved > 0:
                 existing_count = storage.count_cars(category_id)
                 logging.info(
-                    f"Checkpoint found (category {category_id}): resuming from page {current_page} "
-                    f"({existing_count} unique cars already in DB)."
+                    f"Checkpoint found (category {category_id}, size {page_size}): "
+                    f"resuming from page {current_page} ({existing_count} unique cars already in DB)."
                 )
 
         pages_processed = 0
@@ -149,7 +151,7 @@ def run(
             try:
                 data = client.get_json(LISTINGS_ENDPOINT, params=params)
             except Exception as e:
-                saved_page = storage.get_last_page(category_id)
+                saved_page = storage.get_last_page(category_id, page_size=page_size)
                 logging.error(
                     f"Error on page {current_page}: {e}. "
                     f"Last saved checkpoint in DB: page {saved_page}."
@@ -174,7 +176,9 @@ def run(
                     f"API returned {len(items)} items on page {current_page}, "
                     f"but 0 had a valid 'id'. API response schema may have changed."
                 )
-            storage.save_checkpoint(parsed_batch, current_page, category_id)
+            storage.save_checkpoint(
+                parsed_batch, current_page, category_id, page_size=page_size
+            )
             pages_processed += 1
 
             logging.info(
