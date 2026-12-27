@@ -9,9 +9,11 @@ from src.config import (
     DEFAULT_CATEGORY_ID,
     DEFAULT_DELAY,
     DEFAULT_PAGE_SIZE,
+    DEFAULT_QUERY_PARAMS,
     LISTINGS_ENDPOINT,
+    PROJECT_NAME,
 )
-from src.exporter import save_to_csv, save_to_xlsx
+from src.exporter import save_to_csv, save_to_json, save_to_jsonl, save_to_xlsx
 from src.parser import parse_car_item
 from src.storage import ScraperStorage
 
@@ -36,7 +38,7 @@ def setup_logging(output_dir: Path) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Mashina.kg Catalog JSON API Scraper"
+        description="Universal Catalog JSON API Scraper"
     )
     parser.add_argument(
         "--start-page",
@@ -60,7 +62,7 @@ def parse_args() -> argparse.Namespace:
         "--category-id",
         type=int,
         default=DEFAULT_CATEGORY_ID,
-        help=f"Vehicle category ID (default: {DEFAULT_CATEGORY_ID} = passenger cars)",
+        help=f"Category ID (default: {DEFAULT_CATEGORY_ID})",
     )
     parser.add_argument(
         "--delay",
@@ -81,6 +83,18 @@ def parse_args() -> argparse.Namespace:
         help="Directory for SQLite database, logs, and exported files (default: output)",
     )
     parser.add_argument(
+        "--formats",
+        nargs="+",
+        default=["csv", "xlsx"],
+        choices=["csv", "xlsx", "json", "jsonl"],
+        help="Output export formats (default: csv xlsx)",
+    )
+    parser.add_argument(
+        "--stop-on-existing",
+        action="store_true",
+        help="Stop scraping early if all items on the current page already exist in DB",
+    )
+    parser.add_argument(
         "--reset",
         action="store_true",
         help="Reset saved checkpoint progress for the selected category and start from page 1",
@@ -93,6 +107,43 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def export_data(
+    storage: ScraperStorage,
+    out_dir: Path,
+    category_id: int,
+    formats: list[str],
+) -> None:
+    base_name = f"{PROJECT_NAME}_cat_{category_id}"
+    exporters = {
+        "csv": (out_dir / f"{base_name}.csv", save_to_csv),
+        "xlsx": (out_dir / f"{base_name}.xlsx", save_to_xlsx),
+        "json": (out_dir / f"{base_name}.json", save_to_json),
+        "jsonl": (out_dir / f"{base_name}.jsonl", save_to_jsonl),
+    }
+
+    exported_summary: list[str] = []
+    exported_count = 0
+
+    for fmt in formats:
+        if fmt not in exporters:
+            continue
+        filepath, export_fn = exporters[fmt]
+        count = export_fn(storage.iter_items(category_id=category_id), str(filepath))
+        if count > 0:
+            exported_count = count
+            exported_summary.append(fmt.upper())
+
+    if exported_summary:
+        logging.info(
+            f"Export complete: {exported_count} unique records for category {category_id} "
+            f"saved to '{out_dir}/' ({', '.join(exported_summary)})."
+        )
+    else:
+        logging.info(
+            f"Finished run for category {category_id}, but no records were available to export."
+        )
+
+
 def run(
     start_page: int | None = None,
     max_pages: int | None = None,
@@ -101,13 +152,16 @@ def run(
     delay: float = DEFAULT_DELAY,
     proxy: str | None = None,
     output_dir: str = "output",
+    formats: list[str] | None = None,
+    stop_on_existing: bool = False,
     reset: bool = False,
     purge: bool = False,
 ) -> None:
     out_dir = Path(output_dir)
     setup_logging(out_dir)
+    active_formats = formats or ["csv", "xlsx"]
 
-    storage = ScraperStorage(str(out_dir / "mashina_cars.db"))
+    storage = ScraperStorage(str(out_dir / f"{PROJECT_NAME}.db"))
     client = ApiClient(
         base_url=BASE_API_URL,
         delay=delay,
@@ -128,10 +182,10 @@ def run(
             last_saved = storage.get_last_page(category_id, page_size=page_size)
             current_page = last_saved if last_saved > 0 else 1
             if last_saved > 0:
-                existing_count = storage.count_cars(category_id)
+                existing_count = storage.count_items(category_id)
                 logging.info(
                     f"Checkpoint found (category {category_id}, size {page_size}): "
-                    f"resuming from page {current_page} ({existing_count} unique cars already in DB)."
+                    f"resuming from page {current_page} ({existing_count} unique items already in DB)."
                 )
 
         pages_processed = 0
@@ -141,9 +195,8 @@ def run(
                 break
 
             params = {
+                **DEFAULT_QUERY_PARAMS,
                 "category_id": category_id,
-                "sort_by": "id",
-                "order": "asc",
                 "page": current_page,
                 "size": page_size,
             }
@@ -176,6 +229,13 @@ def run(
                     f"API returned {len(items)} items on page {current_page}, "
                     f"but 0 had a valid 'id'. API response schema may have changed."
                 )
+
+            if stop_on_existing and storage.has_all_ids([x["id"] for x in parsed_batch]):
+                logging.info(
+                    f"Page {current_page}: all {len(parsed_batch)} items already exist in DB. Stopping early."
+                )
+                break
+
             storage.save_checkpoint(
                 parsed_batch, current_page, category_id, page_size=page_size
             )
@@ -183,7 +243,7 @@ def run(
 
             logging.info(
                 f"Page {current_page}/{total_pages} | Saved batch: {len(parsed_batch)} | "
-                f"Unique in DB (cat {category_id}): {storage.count_cars(category_id)} "
+                f"Unique in DB (cat {category_id}): {storage.count_items(category_id)} "
                 f"(total on site: {total_ads})"
             )
 
@@ -191,29 +251,12 @@ def run(
                 break
 
             current_page += 1
-
-        csv_path = out_dir / f"mashina_cars_cat_{category_id}.csv"
-        xlsx_path = out_dir / f"mashina_cars_cat_{category_id}.xlsx"
-
-        exported_csv = save_to_csv(
-            storage.iter_cars(category_id=category_id), str(csv_path)
-        )
-        exported_xlsx = save_to_xlsx(
-            storage.iter_cars(category_id=category_id), str(xlsx_path)
-        )
-
-        if exported_csv or exported_xlsx:
-            logging.info(
-                f"Done! Exported {exported_xlsx} unique records for category {category_id} "
-                f"to '{out_dir}/' (CSV and XLSX)."
-            )
-        else:
-            logging.info(
-                f"Finished run for category {category_id}, but no records were available to export."
-            )
     finally:
-        storage.close()
-        client.close()
+        try:
+            export_data(storage, out_dir, category_id, active_formats)
+        finally:
+            storage.close()
+            client.close()
 
 
 if __name__ == "__main__":
@@ -226,6 +269,8 @@ if __name__ == "__main__":
         delay=args.delay,
         proxy=args.proxy,
         output_dir=args.output_dir,
+        formats=args.formats,
+        stop_on_existing=args.stop_on_existing,
         reset=args.reset,
         purge=args.purge,
     )
