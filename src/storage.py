@@ -47,13 +47,13 @@ class ScraperStorage:
             self.conn.execute("ALTER TABLE cars ADD COLUMN scraped_at TEXT")
 
     @staticmethod
-    def _state_key(category_id: int) -> str:
-        return f"last_page_cat_{category_id}"
+    def _state_key(category_id: int, page_size: int = 50) -> str:
+        return f"last_page_cat_{category_id}_size_{page_size}"
 
-    def get_last_page(self, category_id: int = 1) -> int:
+    def get_last_page(self, category_id: int = 1, page_size: int = 50) -> int:
         cur = self.conn.execute(
             "SELECT value FROM state WHERE key = ?",
-            (self._state_key(category_id),),
+            (self._state_key(category_id, page_size),),
         )
         row = cur.fetchone()
         return int(row["value"]) if row else 0
@@ -63,6 +63,7 @@ class ScraperStorage:
         cars: list[dict],
         page: int,
         category_id: int = 1,
+        page_size: int = 50,
     ) -> None:
         with self.conn:
             for car in cars:
@@ -98,7 +99,7 @@ class ScraperStorage:
                 VALUES (?, ?)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value
                 """,
-                (self._state_key(category_id), str(page)),
+                (self._state_key(category_id, page_size), str(page)),
             )
 
     def reset_state(
@@ -107,8 +108,8 @@ class ScraperStorage:
         with self.conn:
             if category_id is not None:
                 self.conn.execute(
-                    "DELETE FROM state WHERE key = ?",
-                    (self._state_key(category_id),),
+                    "DELETE FROM state WHERE key LIKE ? OR key = ?",
+                    (f"last_page_cat_{category_id}_size_%", f"last_page_cat_{category_id}"),
                 )
                 if purge_data:
                     self.conn.execute(
@@ -132,11 +133,11 @@ class ScraperStorage:
     ) -> Iterator[dict]:
         if category_id is not None:
             cur = self.conn.execute(
-                "SELECT * FROM cars WHERE category_id = ? ORDER BY rowid ASC",
+                "SELECT * FROM cars WHERE category_id = ? ORDER BY id ASC",
                 (category_id,),
             )
         else:
-            cur = self.conn.execute("SELECT * FROM cars ORDER BY rowid ASC")
+            cur = self.conn.execute("SELECT * FROM cars ORDER BY id ASC")
 
         while batch := cur.fetchmany(batch_size):
             for row in batch:
