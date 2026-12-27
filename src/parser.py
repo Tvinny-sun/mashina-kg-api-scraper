@@ -1,91 +1,99 @@
+from datetime import datetime, timezone
 import re
 from typing import Any
 
-BASE_SITE_URL = "https://mashina.kg"
+from src.config import BASE_SITE_URL
+
+UPPER_BRANDS = {"bmw", "kia", "byd", "gac", "jac", "mg", "uaz", "vaz", "gaz"}
 
 
-def safe_get(data: Any, *keys: str | int, default: Any = None) -> Any:
-    current = data
-    for key in keys:
-        if isinstance(current, dict) and isinstance(key, str):
-            current = current.get(key)
-        elif isinstance(current, list) and isinstance(key, int):
-            if 0 <= key < len(current):
-                current = current[key]
-            else:
-                return default
+def get_nested(obj: Any, *path: str | int, fallback: Any = None) -> Any:
+    node = obj
+    for step in path:
+        if isinstance(node, dict) and isinstance(step, str):
+            node = node.get(step)
+        elif isinstance(node, list) and isinstance(step, int) and 0 <= step < len(node):
+            node = node[step]
         else:
-            return default
-        if current is None:
-            return default
-    return current
+            return fallback
+    return fallback if node is None else node
 
 
-def to_float(value: Any) -> float | None:
-    if value is None or value == "":
+def cast_float(val: Any) -> float | None:
+    if val in (None, ""):
         return None
     try:
-        return float(value)
+        return float(val)
     except (ValueError, TypeError):
         return None
 
 
-def to_int(value: Any) -> int | None:
-    if value is None or value == "":
+def cast_int(val: Any) -> int | None:
+    if val in (None, ""):
         return None
     try:
-        return int(float(value))
+        return int(float(val))
     except (ValueError, TypeError):
         return None
 
 
-def extract_model(title: str, brand: str) -> str:
-    if not title:
+def normalize_brand(raw: Any) -> str:
+    text = str(raw or "").strip()
+    if not text:
         return ""
-    clean_title = title.strip()
-    if brand:
-        pattern = re.compile(
-            rf"^{re.escape(brand.replace('-', ' '))}\s+|^{re.escape(brand)}\s+",
+    if text.lower() in UPPER_BRANDS:
+        return text.upper()
+    return "-".join(seg.capitalize() for seg in text.split("-"))
+
+
+def guess_model(heading: str, make: str) -> str:
+    cleaned = heading.strip()
+    if not cleaned:
+        return ""
+    if make:
+        rx = re.compile(
+            rf"^{re.escape(make.replace('-', ' '))}\s+|^{re.escape(make)}\s+",
             re.IGNORECASE,
         )
-        clean_title = pattern.sub("", clean_title, count=1).strip()
-    parts = clean_title.split()
-    return parts[0] if parts else ""
+        cleaned = rx.sub("", cleaned, count=1).strip()
+    tokens = cleaned.split()
+    return tokens[0] if tokens else ""
 
 
-def parse_car_item(item: dict) -> dict:
-    price_amount = safe_get(item, "prices", 0, "amount")
-    price_currency = safe_get(item, "prices", 0, "currency")
+def build_listing_url(raw_slug: Any) -> str:
+    slug = str(raw_slug or "").strip("/")
+    if not slug:
+        return ""
+    if slug.startswith("details/"):
+        return f"{BASE_SITE_URL}/{slug}"
+    return f"{BASE_SITE_URL}/details/{slug}"
 
-    if price_amount is None:
-        price_amount = item.get("price")
-        price_currency = item.get("currency") or ("USD" if price_amount is not None else "")
 
-    brand = safe_get(item, "analytics_params", "brand") or item.get("brand") or ""
-    year = safe_get(item, "analytics_params", "year") or item.get("year")
-    title = str(item.get("title") or "").strip()
+def parse_car_item(record: dict, category_id: int = 1) -> dict:
+    cost = get_nested(record, "prices", 0, "amount")
+    curr = get_nested(record, "prices", 0, "currency")
+    if cost is None:
+        cost = record.get("price")
+        curr = record.get("currency")
 
-    model = (
-        safe_get(item, "analytics_params", "model")
-        or item.get("model")
-        or extract_model(title, str(brand))
+    raw_make = get_nested(record, "analytics_params", "brand") or record.get("brand") or ""
+    raw_year = get_nested(record, "analytics_params", "year") or record.get("year")
+    heading = str(record.get("title") or "").strip()
+    raw_model = (
+        get_nested(record, "analytics_params", "model")
+        or record.get("model")
+        or guess_model(heading, str(raw_make))
     )
 
-    slug = str(item.get("slug") or "").strip("/")
-    if slug.startswith("details/"):
-        ad_url = f"{BASE_SITE_URL}/{slug}"
-    elif slug:
-        ad_url = f"{BASE_SITE_URL}/details/{slug}"
-    else:
-        ad_url = ""
-
     return {
-        "id": item.get("id"),
-        "brand": str(brand).strip().capitalize(),
-        "model": str(model).strip(),
-        "year": to_int(year),
-        "title": title,
-        "price": to_float(price_amount),
-        "currency": str(price_currency or "").strip(),
-        "url": ad_url,
+        "id": record.get("id"),
+        "category_id": category_id,
+        "brand": normalize_brand(raw_make),
+        "model": str(raw_model).strip(),
+        "year": cast_int(raw_year),
+        "title": heading,
+        "price": cast_float(cost),
+        "currency": str(curr or "").strip(),
+        "url": build_listing_url(record.get("slug")),
+        "scraped_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
