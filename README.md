@@ -8,36 +8,45 @@
 A fast, resilient Python scraper for extracting vehicle listings from **mashina.kg** via direct requests to its internal JSON API (`requests.Session`), eliminating the overhead of headless browser automation.
 
 ## Key Features
-* **Direct JSON API Extraction:** Fetches structured listing data—including brand, model, manufacture year, price, mileage, and direct listing URLs—straight from API endpoints.
-* **Network & Rate-Limit Resilience:** Uses persistent HTTP sessions with custom headers, controlled request delays, and automatic retry logic for temporary server or rate-limit errors (`429`, `500`, `502`, `503`).
-* **Clean Modular Architecture:** Separates HTTP transport, JSON payload parsing, and file export into dedicated modules for easy maintenance and scaling.
-* **Business-Ready Export:** Saves extracted records into `.csv` (encoded in `UTF-8 with BOM` for seamless opening in Excel) and structured `.xlsx` spreadsheets inside the `output/` directory.
+
+- **Direct JSON API Extraction:** Collects clean vehicle attributes (make, model, production year, price, mileage, and listing link) straight from backend endpoints.
+- **Incremental SQLite Storage & Checkpoints:** Persists records with `id`-based upsert deduplication and tracks page state in a local database, allowing interrupted runs to resume seamlessly.
+- **Network & Rate-Limit Resilience:** Maintains persistent HTTP sessions with custom headers, configurable delays, and automatic retries for transient server or throttling responses (`429`, `500`, `502`, `503`).
+- **Flexible CLI Control:** Supports command-line flags to customize starting page, page limits, batch size, category filtering, or database state resets.
+- **Multi-Format Export:** Outputs deduplicated datasets to SQLite (`.db`), UTF-8 BOM `.csv`, and styled `.xlsx` workbooks inside `output/`.
 
 ## Technologies
-* **Python 3.11+**
-* **Requests** — HTTP session management, custom headers, pagination parameters, and retries
-* **OpenPyXL** — structured Excel (`.xlsx`) spreadsheet generation
+
+- **Python 3.11+**
+- **Requests** — session persistence, custom headers, pagination, and retry backoff
+- **SQLite3** — relational storage, atomic page checkpoints, and record deduplication
+- **OpenPyXL** — automated formatting for commercial Excel deliverables
 
 ## Project Structure
+
 ```text
 mashina-kg-api-scraper/
-├── main.py              # Entry point to configure and run the scraper
+├── assets/
+│   └── excel_preview.png   # Sample screenshot of formatted spreadsheet
 ├── src/
-│   ├── client.py        # HTTP client with session setup, headers, and retry handling
-│   ├── parser.py        # Transforms raw JSON responses into clean, structured records
-│   └── exporter.py      # Exports parsed data to CSV (UTF-8-SIG) and XLSX formats
-├── output/              # Generated CSV and Excel files (ignored by Git)
-├── requirements.txt     # Direct project dependencies
-├── LICENSE              # MIT License
-└── README.md            # Project documentation
+│   ├── client.py           # HTTP session, custom headers, and retry backoff
+│   ├── parser.py           # Raw JSON normalization into structured dicts
+│   ├── storage.py          # SQLite persistence, checkpoints, and deduplication
+│   └── exporter.py         # Export routines for CSV and styled XLSX files
+├── output/                 # Local database and exported spreadsheets (gitignored)
+├── main.py                 # CLI entry point with argument parsing
+├── requirements.txt        # Python package dependencies
+├── LICENSE                 # MIT License
+└── README.md               # Project overview and usage guide
 ```
 
 ## Console Output
+
 ```text
-13:20:18 | INFO | Page 1/1071 | Collected: 51 (total on site: 53512)
-13:20:21 | INFO | Page 2/1071 | Collected: 101 (total on site: 53512)
-13:20:24 | INFO | Page 3/1071 | Collected: 151 (total on site: 53512)
-13:20:25 | INFO | Done! Successfully saved 151 records to the output/ folder.
+14:05:10 | INFO | Resuming from checkpoint page 1 | Category: 1 | Batch size: 50
+14:05:12 | INFO | Page 1/1071 | Saved: 50 | Unique in DB: 50 (site total: 53512)
+14:05:15 | INFO | Page 2/1071 | Saved: 50 | Unique in DB: 100 (site total: 53512)
+14:05:16 | INFO | Export complete: 100 unique records written to output/
 ```
 
 ## Example Output
@@ -66,6 +75,13 @@ mashina-kg-api-scraper/
    ```bash
    python main.py
    ```
+
+Supported CLI arguments:
+- `--start-page` — page number to begin scraping from (overrides saved checkpoint).
+- `--max-pages` — maximum number of pages to fetch during the current run.
+- `--size` — number of listings requested per API page.
+- `--category-id` — numeric category identifier on the target platform.
+- `--reset` — clears existing SQLite checkpoint state to restart from scratch.
 
 ## Disclaimer
 This project was created strictly for educational and portfolio demonstration purposes. The author assumes no responsibility for any misuse of the code or violation of third-party website policies. Before running the scraper, ensure that your actions comply with the target website's Terms of Service and do not place excessive load on its servers.
