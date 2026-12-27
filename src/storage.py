@@ -2,12 +2,22 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
+from src.config import ITEMS_SCHEMA, PROJECT_NAME
+
 
 class ScraperStorage:
-
-    def __init__(self, db_path: str = "output/mashina_cars.db"):
+    def __init__(
+        self,
+        db_path: str = f"output/{PROJECT_NAME}.db",
+        schema: dict[str, str] = ITEMS_SCHEMA,
+        table_name: str = "items",
+    ):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.schema = schema
+        self.table_name = table_name
+        self.columns = list(schema.keys())
+
         self.conn = sqlite3.connect(self.db_path, timeout=30.0)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL;")
@@ -15,19 +25,13 @@ class ScraperStorage:
         self._init_tables()
 
     def _init_tables(self) -> None:
+        cols_sql = ",\n                    ".join(
+            f"{col} {col_type}" for col, col_type in self.schema.items()
+        )
         with self.conn:
-            self.conn.execute("""
-                CREATE TABLE IF NOT EXISTS cars (
-                    id INTEGER PRIMARY KEY,
-                    category_id INTEGER,
-                    brand TEXT,
-                    model TEXT,
-                    year INTEGER,
-                    title TEXT,
-                    price REAL,
-                    currency TEXT,
-                    url TEXT,
-                    scraped_at TEXT
+            self.conn.execute(f"""
+                CREATE TABLE IF NOT EXISTS {self.table_name} (
+                    {cols_sql}
                 )
             """)
             self.conn.execute("""
@@ -37,14 +41,21 @@ class ScraperStorage:
                 )
             """)
             self._migrate_schema()
+            if "category_id" in self.schema:
+                self.conn.execute(
+                    f"CREATE INDEX IF NOT EXISTS idx_{self.table_name}_category "
+                    f"ON {self.table_name}(category_id)"
+                )
 
     def _migrate_schema(self) -> None:
-        cur = self.conn.execute("PRAGMA table_info(cars)")
+        cur = self.conn.execute(f"PRAGMA table_info({self.table_name})")
         existing_cols = {row["name"] for row in cur.fetchall()}
-        if "category_id" not in existing_cols:
-            self.conn.execute("ALTER TABLE cars ADD COLUMN category_id INTEGER DEFAULT 1")
-        if "scraped_at" not in existing_cols:
-            self.conn.execute("ALTER TABLE cars ADD COLUMN scraped_at TEXT")
+        for col, col_type in self.schema.items():
+            if col not in existing_cols:
+                clean_type = col_type.replace("PRIMARY KEY", "").strip()
+                self.conn.execute(
+                    f"ALTER TABLE {self.table_name} ADD COLUMN {col} {clean_type}"
+                )
 
     @staticmethod
     def _state_key(category_id: int, page_size: int = 50) -> str:
@@ -58,41 +69,34 @@ class ScraperStorage:
         row = cur.fetchone()
         return int(row["value"]) if row else 0
 
+    def _build_upsert_sql(self) -> str:
+        cols_str = ", ".join(self.columns)
+        placeholders = ", ".join(f":{col}" for col in self.columns)
+        update_cols = [col for col in self.columns if col != "id"]
+        updates = ", ".join(f"{col} = excluded.{col}" for col in update_cols)
+        return f"""
+            INSERT INTO {self.table_name} ({cols_str})
+            VALUES ({placeholders})
+            ON CONFLICT(id) DO UPDATE SET {updates}
+        """
+
     def save_checkpoint(
         self,
-        cars: list[dict],
+        items: list[dict],
         page: int,
         category_id: int = 1,
         page_size: int = 50,
     ) -> None:
+        upsert_sql = self._build_upsert_sql()
         with self.conn:
-            for car in cars:
-                if not car.get("id"):
+            for item in items:
+                if not item.get("id"):
                     continue
-                row_data = {"category_id": category_id, **car}
-                self.conn.execute(
-                    """
-                    INSERT INTO cars (
-                        id, category_id, brand, model, year,
-                        title, price, currency, url, scraped_at
-                    )
-                    VALUES (
-                        :id, :category_id, :brand, :model, :year,
-                        :title, :price, :currency, :url, :scraped_at
-                    )
-                    ON CONFLICT(id) DO UPDATE SET
-                        category_id = excluded.category_id,
-                        brand = excluded.brand,
-                        model = excluded.model,
-                        year = excluded.year,
-                        title = excluded.title,
-                        price = excluded.price,
-                        currency = excluded.currency,
-                        url = excluded.url,
-                        scraped_at = excluded.scraped_at
-                    """,
-                    row_data,
-                )
+                row_data = {col: item.get(col) for col in self.columns}
+                if "category_id" in self.schema and row_data.get("category_id") is None:
+                    row_data["category_id"] = category_id
+                self.conn.execute(upsert_sql, row_data)
+
             self.conn.execute(
                 """
                 INSERT INTO state (key, value)
@@ -101,6 +105,16 @@ class ScraperStorage:
                 """,
                 (self._state_key(category_id, page_size), str(page)),
             )
+
+    def has_all_ids(self, item_ids: list[int | str]) -> bool:
+        if not item_ids:
+            return False
+        placeholders = ", ".join("?" for _ in item_ids)
+        cur = self.conn.execute(
+            f"SELECT COUNT(id) AS cnt FROM {self.table_name} WHERE id IN ({placeholders})",
+            tuple(item_ids),
+        )
+        return int(cur.fetchone()["cnt"]) == len(set(item_ids))
 
     def reset_state(
         self, category_id: int | None = None, purge_data: bool = False
@@ -111,9 +125,9 @@ class ScraperStorage:
                     "DELETE FROM state WHERE key LIKE ? OR key = ?",
                     (f"last_page_cat_{category_id}_size_%", f"last_page_cat_{category_id}"),
                 )
-                if purge_data:
+                if purge_data and "category_id" in self.schema:
                     self.conn.execute(
-                        "DELETE FROM cars WHERE category_id = ?",
+                        f"DELETE FROM {self.table_name} WHERE category_id = ?",
                         (category_id,),
                     )
             else:
@@ -121,36 +135,36 @@ class ScraperStorage:
                     "DELETE FROM state WHERE key LIKE 'last_page_cat_%' OR key = 'last_page'"
                 )
                 if purge_data:
-                    self.conn.execute("DELETE FROM cars")
+                    self.conn.execute(f"DELETE FROM {self.table_name}")
 
-    def get_all_cars(self, category_id: int | None = None) -> list[dict]:
-        return list(self.iter_cars(category_id=category_id))
+    def get_all_items(self, category_id: int | None = None) -> list[dict]:
+        return list(self.iter_items(category_id=category_id))
 
-    def iter_cars(
+    def iter_items(
         self,
         batch_size: int = 5000,
         category_id: int | None = None,
     ) -> Iterator[dict]:
-        if category_id is not None:
+        if category_id is not None and "category_id" in self.schema:
             cur = self.conn.execute(
-                "SELECT * FROM cars WHERE category_id = ? ORDER BY id ASC",
+                f"SELECT * FROM {self.table_name} WHERE category_id = ? ORDER BY id ASC",
                 (category_id,),
             )
         else:
-            cur = self.conn.execute("SELECT * FROM cars ORDER BY id ASC")
+            cur = self.conn.execute(f"SELECT * FROM {self.table_name} ORDER BY id ASC")
 
         while batch := cur.fetchmany(batch_size):
             for row in batch:
                 yield dict(row)
 
-    def count_cars(self, category_id: int | None = None) -> int:
-        if category_id is not None:
+    def count_items(self, category_id: int | None = None) -> int:
+        if category_id is not None and "category_id" in self.schema:
             cur = self.conn.execute(
-                "SELECT COUNT(*) AS cnt FROM cars WHERE category_id = ?",
+                f"SELECT COUNT(*) AS cnt FROM {self.table_name} WHERE category_id = ?",
                 (category_id,),
             )
         else:
-            cur = self.conn.execute("SELECT COUNT(*) AS cnt FROM cars")
+            cur = self.conn.execute(f"SELECT COUNT(*) AS cnt FROM {self.table_name}")
         return int(cur.fetchone()["cnt"])
 
     def close(self) -> None:
