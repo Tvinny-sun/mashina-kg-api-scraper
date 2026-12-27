@@ -75,3 +75,13 @@ class ApiClient:
         except requests.exceptions.JSONDecodeError as err:
             preview = response.text[:150].replace("\n", " ")
             raise ValueError(f"Expected JSON from {url}, got: {preview}") from err
+
+    def close(self) -> None:
+        self.session.close()
+
+    def __enter__(self) -> "ApiClient":
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
+
