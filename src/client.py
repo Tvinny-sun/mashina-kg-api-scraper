@@ -27,6 +27,7 @@ class ApiClient:
         referer: str | None = None,
         timeout: int = DEFAULT_TIMEOUT,
         proxies: list[str] | str | None = None,
+        extra_headers: dict[str, str] | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.delay = delay
@@ -38,21 +39,28 @@ class ApiClient:
         else:
             self.proxies = list(proxies) if proxies else []
 
-        self.session = self._create_session(referer)
+        self.session = self._create_session(referer, extra_headers)
 
-    def _create_session(self, referer: str | None = None) -> requests.Session:
+    def _create_session(
+        self,
+        referer: str | None = None,
+        extra_headers: dict[str, str] | None = None,
+    ) -> requests.Session:
         session = requests.Session()
         headers = DEFAULT_HEADERS.copy()
         headers["User-Agent"] = random.choice(USER_AGENTS)
         if referer:
             headers["Referer"] = referer
+        if extra_headers:
+            headers.update(extra_headers)
         session.headers.update(headers)
 
+        retry_count = 0 if self.proxies else RETRY_TOTAL
         retry_strategy = Retry(
-            total=RETRY_TOTAL,
+            total=retry_count,
             backoff_factor=RETRY_BACKOFF,
             status_forcelist=RETRY_STATUS_FORCELIST,
-            allowed_methods=["GET"],
+            allowed_methods=["GET", "POST"],
         )
         adapter = HTTPAdapter(max_retries=retry_strategy)
         session.mount("https://", adapter)
@@ -65,7 +73,13 @@ class ApiClient:
         chosen = random.choice(self.proxies)
         return chosen, {"http": chosen, "https": chosen}
 
-    def get_json(self, endpoint: str, params: dict | None = None) -> dict:
+    def request_json(
+        self,
+        method: str,
+        endpoint: str,
+        params: dict | None = None,
+        json_body: dict | None = None,
+    ) -> dict:
         if self._has_requested and self.delay > 0:
             time.sleep(random.uniform(self.delay * 0.8, self.delay * 1.4))
 
@@ -79,9 +93,11 @@ class ApiClient:
                 self.session.headers["User-Agent"] = random.choice(USER_AGENTS)
 
             try:
-                response = self.session.get(
-                    url,
+                response = self.session.request(
+                    method=method.upper(),
+                    url=url,
                     params=params,
+                    json=json_body,
                     timeout=self.timeout,
                     proxies=proxy_dict,
                 )
@@ -114,6 +130,17 @@ class ApiClient:
         if last_error is not None:
             raise last_error
         raise RuntimeError(f"Request failed for {url}")
+
+    def get_json(self, endpoint: str, params: dict | None = None) -> dict:
+        return self.request_json("GET", endpoint, params=params)
+
+    def post_json(
+        self,
+        endpoint: str,
+        json_body: dict | None = None,
+        params: dict | None = None,
+    ) -> dict:
+        return self.request_json("POST", endpoint, params=params, json_body=json_body)
 
     def close(self) -> None:
         self.session.close()
