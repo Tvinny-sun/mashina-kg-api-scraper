@@ -110,7 +110,7 @@ mashina-kg-api-scraper/
 - `--size` — number of listings requested per API page (default: `50`).
 - `--category-id` — numeric category identifier on the target platform (default: `1`).
 - `--delay` — base delay in seconds between API requests (default: `1.1`).
-- `--proxy` — optional HTTP/SOCKS5 proxy URL (e.g. `http://user:pass@host:port`).
+- `--proxy` — optional HTTP/SOCKS5 proxy URL or comma-separated list for rotation (e.g. `http://p1:8080,http://p2:8080`).
 - `--output-dir` — custom directory path for saving SQLite DB, logs, and exported CSV/XLSX files (default: `output/`).
 - `--reset` — clears saved SQLite checkpoint state for the selected category to restart from page 1.
 - `--purge` — deletes all previously saved listings for the selected category from SQLite before scraping (implies `--reset`).
