@@ -1,7 +1,9 @@
 import csv
+import re
 from collections.abc import Iterable
 from itertools import chain
 from pathlib import Path
+from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.cell.cell import Cell
@@ -9,6 +11,16 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from src.config import MAX_STYLED_ROWS
+
+_ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def sanitize_excel_value(val: Any) -> Any:
+    if val is None:
+        return ""
+    if isinstance(val, str):
+        return _ILLEGAL_XML_RE.sub("", val)
+    return val
 
 
 def save_to_csv(rows: Iterable[dict], filepath: str) -> int:
@@ -40,10 +52,15 @@ def style_worksheet(ws, max_width: int = 48) -> None:
     line = Side(style="thin", color="D0D7DE")
     grid = Border(left=line, right=line, top=line, bottom=line)
 
+    align_header = Alignment(horizontal="center", vertical="center")
+    align_default = Alignment(vertical="center", wrap_text=True)
+    align_center = Alignment(horizontal="center", vertical="center")
+    align_right = Alignment(horizontal="right", vertical="center")
+
     for cell in ws[1]:
         cell.fill = top_bg
         cell.font = top_font
-        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.alignment = align_header
         cell.border = grid
 
     ws.row_dimensions[1].height = 26
@@ -57,7 +74,7 @@ def style_worksheet(ws, max_width: int = 48) -> None:
         shaded = r_idx % 2 == 0
         for cell in row:
             cell.border = grid
-            cell.alignment = Alignment(vertical="center", wrap_text=True)
+            cell.alignment = align_default
             if shaded:
                 cell.fill = alt_bg
 
@@ -65,13 +82,11 @@ def style_worksheet(ws, max_width: int = 48) -> None:
             p_cell = ws.cell(row=r_idx, column=col_map["price"])
             if isinstance(p_cell.value, (int, float)):
                 p_cell.number_format = "#,##0"
-                p_cell.alignment = Alignment(horizontal="right", vertical="center")
+                p_cell.alignment = align_right
 
         for center_col in centered_cols:
             if center_col in col_map:
-                ws.cell(row=r_idx, column=col_map[center_col]).alignment = Alignment(
-                    horizontal="center", vertical="center"
-                )
+                ws.cell(row=r_idx, column=col_map[center_col]).alignment = align_center
 
         if "url" in col_map:
             u_cell = ws.cell(row=r_idx, column=col_map["url"])
@@ -119,7 +134,7 @@ def save_to_xlsx(
         ws.title = "Catalog"
         ws.append(cols)
         for item in buffered:
-            ws.append([item.get(k) if item.get(k) is not None else "" for k in cols])
+            ws.append([sanitize_excel_value(item.get(k)) for k in cols])
         style_worksheet(ws)
         wb.save(target)
         return len(buffered)
@@ -129,7 +144,7 @@ def save_to_xlsx(
     ws.append(cols)
     count = 0
     for item in chain(buffered, iterator):
-        ws.append([item.get(k) if item.get(k) is not None else "" for k in cols])
+        ws.append([sanitize_excel_value(item.get(k)) for k in cols])
         count += 1
     wb.save(target)
     return count
