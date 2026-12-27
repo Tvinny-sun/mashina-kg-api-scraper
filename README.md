@@ -6,23 +6,23 @@
 [![OpenPyXL](https://img.shields.io/badge/OpenPyXL-Excel-217346?style=for-the-badge&logo=microsoft-excel&logoColor=white)](https://openpyxl.readthedocs.io/en/stable/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
-A fast, resilient Python scraper for extracting vehicle listings from **[mashina.kg](https://mashina.kg)** via direct requests to its internal JSON API (`requests.Session`), eliminating the overhead of headless browser automation.
+A fast, resilient Python scraper for extracting vehicle listings from **[mashina.kg](https://mashina.kg)** via direct requests to its internal JSON API (`requests.Session`), eliminating the overhead of headless browser automation. Built with a modular, schema-driven architecture for rapid adaptation to custom API extraction workflows.
 
 ## Key Features
 
-- **Direct JSON API Extraction:** Collects clean, normalized vehicle attributes straight from backend endpoints without browser rendering overhead.
-- **Incremental SQLite Storage & Checkpoints:** Persists records with `id`-based upsert deduplication and per-category page checkpoints, allowing interrupted runs to resume seamlessly.
-- **Network & Proxy Resilience:** Maintains persistent HTTP sessions with custom headers, randomized request delays, HTTP/SOCKS5 proxy support, immediate `403` detection, and automatic retries for transient errors (`429`, `500`, `502`, `503`, `504`).
+- **Direct JSON API Extraction:** Collects clean, normalized vehicle attributes straight from backend endpoints (`GET`/`POST`) without browser rendering overhead.
+- **Schema-Driven SQLite Storage & Checkpoints:** Dynamically builds tables, indexes, and automatic migrations from `ITEMS_SCHEMA` (`src/config.py`) with `id`-based upsert deduplication and per-category checkpoints.
+- **Network & Proxy Resilience:** Maintains persistent HTTP sessions with custom headers, randomized request delays, HTTP/SOCKS5 proxy rotation, immediate `403` detection, and automatic retries for transient errors (`429`, `500`, `502`, `503`, `504`).
 - **Dual Logging:** Streams real-time progress to both the console and `output/scraper.log` for unattended runs.
-- **Multi-Format Export:** Outputs category-filtered datasets to SQLite (`.db`), UTF-8 BOM `.csv`, and styled `.xlsx` workbooks inside `output/`.
+- **Multi-Format Fail-Safe Export:** Outputs category-filtered datasets to SQLite (`.db`), UTF-8 BOM `.csv`, styled `.xlsx`, `.json`, and `.jsonl` inside `output/`—even if a run is interrupted mid-scrape.
 
 ## Technologies
 
 - **Python 3.11+**
-- **Requests** — session persistence, proxy routing, pagination, and retry backoff
-- **SQLite3** — relational storage, automatic schema migration, atomic checkpoints, and deduplication
-- **OpenPyXL** — automated formatting and `write_only` streaming for large Excel deliverables
-- **Unittest** — unit tests for data normalization and edge-case JSON payloads
+- **Requests (`requests[socks]`)** — session persistence, HTTP/SOCKS5 proxy routing, pagination, and retry backoff
+- **SQLite3** — relational storage, dynamic schema migration, indexed filtering, atomic checkpoints, and deduplication
+- **OpenPyXL** — automated single-pass formatting and `write_only` streaming for large Excel deliverables
+- **Unittest** — unit and integration tests for data normalization, edge-case JSON payloads, and SQLite storage
 
 ## Output Data Schema
 
@@ -47,16 +47,18 @@ mashina-kg-api-scraper/
 │   └── excel_preview.png   # Sample screenshot of formatted spreadsheet
 ├── src/
 │   ├── __init__.py         # Marks src as a Python package
-│   ├── config.py           # Centralized URLs, headers, timeouts, and retry settings
-│   ├── client.py           # HTTP session, proxy support, custom headers, and retry backoff
+│   ├── config.py           # Centralized URLs, DB schema, query params, and export styles
+│   ├── client.py           # HTTP session, proxy rotation, custom headers, and retry backoff
 │   ├── parser.py           # Raw JSON normalization into structured dicts
-│   ├── storage.py          # SQLite persistence, auto-migration, checkpoints, and deduplication
-│   └── exporter.py         # Export routines for CSV and styled XLSX files
+│   ├── storage.py          # Dynamic SQLite persistence, indexing, checkpoints, and deduplication
+│   └── exporter.py         # Export routines for CSV, styled XLSX, JSON, and JSONL files
 ├── tests/
 │   ├── __init__.py         # Enables unittest test discovery
-│   └── test_parser.py      # Unit tests for parser normalization and missing fields
+│   ├── test_parser.py      # Unit tests for parser normalization and missing fields
+│   └── test_storage.py     # Unit tests for dynamic SQLite schema, upserts, and checkpoints
 ├── output/                 # Auto-created directory for DB, logs, and exports (gitignored)
-├── main.py                 # CLI entry point with argument parsing and dual logging
+├── main.py                 # CLI entry point with argument parsing and fail-safe export
+├── CLIENT_GUIDE.md         # Ready-to-use setup instructions for end users
 ├── requirements.txt        # Python package dependencies
 ├── LICENSE                 # MIT License
 └── README.md               # Project overview and usage guide
@@ -65,10 +67,10 @@ mashina-kg-api-scraper/
 ## Console Output
 
 ```text
-2026-12-27 14:05:10 | INFO | Checkpoint found (category 1): resuming from page 2 (50 unique cars already in DB).
+2026-12-27 14:05:10 | INFO | Checkpoint found (category 1, size 50): resuming from page 2 (50 unique items already in DB).
 2026-12-27 14:05:12 | INFO | Page 2/1071 | Saved batch: 50 | Unique in DB (cat 1): 100 (total on site: 53512)
 2026-12-27 14:05:15 | INFO | Page 3/1071 | Saved batch: 50 | Unique in DB (cat 1): 150 (total on site: 53512)
-2026-12-27 14:05:16 | INFO | Done! Exported 150 unique records for category 1 to 'output/' (CSV and XLSX).
+2026-12-27 14:05:16 | INFO | Export complete: 150 unique records for category 1 saved to 'output/' (CSV, XLSX).
 ```
 
 ## Example Output
@@ -85,11 +87,11 @@ mashina-kg-api-scraper/
 2. Create and activate a virtual environment:
    ```bash
    python -m venv .venv
-    ```
+   ```
    For Windows:
    ```bash
    .venv\Scripts\activate
-    ```
+   ```
    For macOS/Linux:
    ```bash
    source .venv/bin/activate
@@ -115,7 +117,9 @@ mashina-kg-api-scraper/
 - `--category-id` — numeric category identifier on the target platform (default: `1`).
 - `--delay` — base delay in seconds between API requests (default: `1.1`).
 - `--proxy` — optional HTTP/SOCKS5 proxy URL or comma-separated list for rotation (e.g. `http://p1:8080,http://p2:8080`).
-- `--output-dir` — custom directory path for saving SQLite DB, logs, and exported CSV/XLSX files (default: `output/`).
+- `--output-dir` — custom directory path for saving SQLite DB, logs, and exported files (default: `output/`).
+- `--formats` — output export formats: `csv`, `xlsx`, `json`, `jsonl` (default: `csv xlsx`).
+- `--stop-on-existing` — stops scraping early when a page contains only items already saved in SQLite.
 - `--reset` — clears saved SQLite checkpoint state for the selected category to restart from page 1.
 - `--purge` — deletes all previously saved listings for the selected category from SQLite before scraping (implies `--reset`).
 
