@@ -3,19 +3,33 @@ import logging
 from pathlib import Path
 
 from src.client import ApiClient
+from src.config import (
+    BASE_API_URL,
+    BASE_SITE_URL,
+    DEFAULT_CATEGORY_ID,
+    DEFAULT_DELAY,
+    DEFAULT_PAGE_SIZE,
+    LISTINGS_ENDPOINT,
+)
 from src.exporter import save_to_csv, save_to_xlsx
 from src.parser import parse_car_item
 from src.storage import ScraperStorage
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(message)s",
-    datefmt="%H:%M:%S",
-)
 
-BASE_API_URL = "https://mashina.kg/api/mbank-proxy/v1"
-REFERER_URL = "https://mashina.kg/"
-LISTINGS_ENDPOINT = "ads/listings"
+def setup_logging(output_dir: Path) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    log_file = output_dir / "scraper.log"
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        handlers=[
+            logging.StreamHandler(),
+            logging.FileHandler(log_file, encoding="utf-8"),
+        ],
+        force=True,
+    )
 
 
 def parse_args() -> argparse.Namespace:
@@ -37,20 +51,32 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--size",
         type=int,
-        default=50,
-        help="Number of listings per API request (default: 50)",
+        default=DEFAULT_PAGE_SIZE,
+        help=f"Number of listings per API request (default: {DEFAULT_PAGE_SIZE})",
     )
     parser.add_argument(
         "--category-id",
         type=int,
-        default=1,
-        help="Vehicle category ID (1 = passenger cars)",
+        default=DEFAULT_CATEGORY_ID,
+        help=f"Vehicle category ID (default: {DEFAULT_CATEGORY_ID} = passenger cars)",
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=DEFAULT_DELAY,
+        help=f"Base delay in seconds between requests (default: {DEFAULT_DELAY})",
+    )
+    parser.add_argument(
+        "--proxy",
+        type=str,
+        default=None,
+        help="Optional HTTP/SOCKS5 proxy URL (e.g. http://user:pass@host:port)",
     )
     parser.add_argument(
         "--output-dir",
         type=str,
         default="output",
-        help="Directory for SQLite database and exported files (default: output)",
+        help="Directory for SQLite database, logs, and exported files (default: output)",
     )
     parser.add_argument(
         "--reset",
@@ -63,35 +89,45 @@ def parse_args() -> argparse.Namespace:
 def run(
     start_page: int | None = None,
     max_pages: int | None = None,
-    page_size: int = 50,
-    category_id: int = 1,
+    page_size: int = DEFAULT_PAGE_SIZE,
+    category_id: int = DEFAULT_CATEGORY_ID,
+    delay: float = DEFAULT_DELAY,
+    proxy: str | None = None,
     output_dir: str = "output",
     reset: bool = False,
 ) -> None:
     out_dir = Path(output_dir)
+    setup_logging(out_dir)
+
     storage = ScraperStorage(str(out_dir / "mashina_cars.db"))
-    client = ApiClient(base_url=BASE_API_URL, delay=1.1, referer=REFERER_URL)
-
-    if reset:
-        storage.reset_state(category_id)
-        logging.info(
-            f"Checkpoint reset for category {category_id}. Starting from page 1."
-        )
-
-    if start_page is not None:
-        current_page = start_page
-    else:
-        last_saved = storage.get_last_page(category_id)
-        current_page = last_saved + 1
-        if last_saved > 0:
-            logging.info(
-                f"Checkpoint found (category {category_id}): resuming from page {current_page} "
-                f"({storage.count_cars()} unique cars already in DB)."
-            )
-
-    pages_processed = 0
+    client = ApiClient(
+        base_url=BASE_API_URL,
+        delay=delay,
+        referer=f"{BASE_SITE_URL}/",
+        proxy=proxy,
+    )
 
     try:
+        if reset:
+            storage.reset_state(category_id)
+            logging.info(
+                f"Checkpoint reset for category {category_id}. Starting from page 1."
+            )
+
+        if start_page is not None:
+            current_page = start_page
+        else:
+            last_saved = storage.get_last_page(category_id)
+            current_page = last_saved + 1
+            if last_saved > 0:
+                existing_count = storage.count_cars(category_id)
+                logging.info(
+                    f"Checkpoint found (category {category_id}): resuming from page {current_page} "
+                    f"({existing_count} unique cars already in DB)."
+                )
+
+        pages_processed = 0
+
         while True:
             if max_pages is not None and pages_processed >= max_pages:
                 break
@@ -107,8 +143,10 @@ def run(
             try:
                 data = client.get_json(LISTINGS_ENDPOINT, params=params)
             except Exception as e:
+                saved_page = storage.get_last_page(category_id)
                 logging.error(
-                    f"Error on page {current_page}: {e}. Progress safely saved at page {current_page - 1}."
+                    f"Error on page {current_page}: {e}. "
+                    f"Last saved checkpoint in DB: page {saved_page}."
                 )
                 break
 
@@ -120,13 +158,14 @@ def run(
                 logging.info("No more items returned. Finishing scraping.")
                 break
 
-            parsed_batch = [parse_car_item(item) for item in items]
+            parsed_batch = [parse_car_item(item, category_id=category_id) for item in items]
             storage.save_checkpoint(parsed_batch, current_page, category_id)
             pages_processed += 1
 
             logging.info(
-                f"Page {current_page}/{total_pages} | Unique in DB: {storage.count_cars()}"
-                f" (total on site: {total_ads})"
+                f"Page {current_page}/{total_pages} | Saved batch: {len(parsed_batch)} | "
+                f"Unique in DB (cat {category_id}): {storage.count_cars(category_id)} "
+                f"(total on site: {total_ads})"
             )
 
             if current_page >= total_pages:
@@ -134,16 +173,24 @@ def run(
 
             current_page += 1
 
+        csv_path = out_dir / f"mashina_cars_cat_{category_id}.csv"
+        xlsx_path = out_dir / f"mashina_cars_cat_{category_id}.xlsx"
+
         exported_csv = save_to_csv(
-            storage.iter_cars(), str(out_dir / "mashina_cars.csv")
+            storage.iter_cars(category_id=category_id), str(csv_path)
         )
         exported_xlsx = save_to_xlsx(
-            storage.iter_cars(), str(out_dir / "mashina_cars.xlsx")
+            storage.iter_cars(category_id=category_id), str(xlsx_path)
         )
 
         if exported_csv or exported_xlsx:
             logging.info(
-                f"Done! Successfully exported {exported_xlsx} unique records to '{out_dir}/' (CSV and XLSX)."
+                f"Done! Exported {exported_xlsx} unique records for category {category_id} "
+                f"to '{out_dir}/' (CSV and XLSX)."
+            )
+        else:
+            logging.info(
+                f"Finished run for category {category_id}, but no records were available to export."
             )
     finally:
         storage.close()
@@ -156,6 +203,8 @@ if __name__ == "__main__":
         max_pages=args.max_pages,
         page_size=args.size,
         category_id=args.category_id,
+        delay=args.delay,
+        proxy=args.proxy,
         output_dir=args.output_dir,
         reset=args.reset,
     )
