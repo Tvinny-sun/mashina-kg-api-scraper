@@ -17,13 +17,15 @@ class ScraperStorage:
             self.conn.execute("""
                 CREATE TABLE IF NOT EXISTS cars (
                     id INTEGER PRIMARY KEY,
+                    category_id INTEGER,
                     brand TEXT,
                     model TEXT,
                     year INTEGER,
                     title TEXT,
                     price REAL,
                     currency TEXT,
-                    url TEXT
+                    url TEXT,
+                    scraped_at TEXT
                 )
             """)
             self.conn.execute("""
@@ -32,6 +34,15 @@ class ScraperStorage:
                     value TEXT
                 )
             """)
+            self._migrate_schema()
+
+    def _migrate_schema(self) -> None:
+        cur = self.conn.execute("PRAGMA table_info(cars)")
+        existing_cols = {row["name"] for row in cur.fetchall()}
+        if "category_id" not in existing_cols:
+            self.conn.execute("ALTER TABLE cars ADD COLUMN category_id INTEGER DEFAULT 1")
+        if "scraped_at" not in existing_cols:
+            self.conn.execute("ALTER TABLE cars ADD COLUMN scraped_at TEXT")
 
     @staticmethod
     def _state_key(category_id: int) -> str:
@@ -55,20 +66,29 @@ class ScraperStorage:
             for car in cars:
                 if not car.get("id"):
                     continue
+                row_data = {"category_id": category_id, **car}
                 self.conn.execute(
                     """
-                    INSERT INTO cars (id, brand, model, year, title, price, currency, url)
-                    VALUES (:id, :brand, :model, :year, :title, :price, :currency, :url)
+                    INSERT INTO cars (
+                        id, category_id, brand, model, year,
+                        title, price, currency, url, scraped_at
+                    )
+                    VALUES (
+                        :id, :category_id, :brand, :model, :year,
+                        :title, :price, :currency, :url, :scraped_at
+                    )
                     ON CONFLICT(id) DO UPDATE SET
+                        category_id = excluded.category_id,
                         brand = excluded.brand,
                         model = excluded.model,
                         year = excluded.year,
                         title = excluded.title,
                         price = excluded.price,
                         currency = excluded.currency,
-                        url = excluded.url
+                        url = excluded.url,
+                        scraped_at = excluded.scraped_at
                     """,
-                    car,
+                    row_data,
                 )
             self.conn.execute(
                 """
@@ -91,18 +111,34 @@ class ScraperStorage:
                     "DELETE FROM state WHERE key LIKE 'last_page_cat_%' OR key = 'last_page'"
                 )
 
-    def get_all_cars(self) -> list[dict]:
-        cur = self.conn.execute("SELECT * FROM cars ORDER BY id DESC")
-        return [dict(row) for row in cur.fetchall()]
+    def get_all_cars(self, category_id: int | None = None) -> list[dict]:
+        return list(self.iter_cars(category_id=category_id))
 
-    def iter_cars(self, batch_size: int = 5000) -> Iterator[dict]:
-        cur = self.conn.execute("SELECT * FROM cars ORDER BY id DESC")
+    def iter_cars(
+        self,
+        batch_size: int = 5000,
+        category_id: int | None = None,
+    ) -> Iterator[dict]:
+        if category_id is not None:
+            cur = self.conn.execute(
+                "SELECT * FROM cars WHERE category_id = ? ORDER BY rowid ASC",
+                (category_id,),
+            )
+        else:
+            cur = self.conn.execute("SELECT * FROM cars ORDER BY rowid ASC")
+
         while batch := cur.fetchmany(batch_size):
             for row in batch:
                 yield dict(row)
 
-    def count_cars(self) -> int:
-        cur = self.conn.execute("SELECT COUNT(*) AS cnt FROM cars")
+    def count_cars(self, category_id: int | None = None) -> int:
+        if category_id is not None:
+            cur = self.conn.execute(
+                "SELECT COUNT(*) AS cnt FROM cars WHERE category_id = ?",
+                (category_id,),
+            )
+        else:
+            cur = self.conn.execute("SELECT COUNT(*) AS cnt FROM cars")
         return int(cur.fetchone()["cnt"])
 
     def close(self) -> None:
