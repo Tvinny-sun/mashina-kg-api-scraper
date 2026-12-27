@@ -1,0 +1,21 @@
+BASE_SITE_URL = "https://mashina.kg"
+BASE_API_URL = "https://mashina.kg"
+LISTINGS_ENDPOINT = "ads/listings"
+
+DEFAULT_DELAY = 1.1
+DEFAULT_TIMEOUT = 20
+DEFAULT_PAGE_SIZE = 50
+DEFAULT_CATEGORY_ID = 1
+
+DEFAULT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "ru-RU,ru;q=0.9,uk;q=0.8,en-US;q=0.7",
+}
+
+RETRY_TOTAL = 4
+RETRY_BACKOFF = 2.0
+RETRY_STATUS_FORCELIST = [429, 500, 502, 503, 504]
