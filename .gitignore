@@ -225,4 +225,5 @@ __marimo__/
 # Project output files
 output/*.csv
 output/*.xlsx
+output/*.db
 !output/.gitkeep
