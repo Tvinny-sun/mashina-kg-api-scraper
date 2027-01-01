@@ -93,7 +93,7 @@ class ScraperStorage:
 
         rows_to_upsert: list[dict] = []
         for item in items:
-            if not item.get("id"):
+            if item.get("id") is None:
                 continue
             row_data = {col: item.get(col) for col in self.columns}
             if has_cat and row_data.get("category_id") is None:
