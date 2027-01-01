@@ -88,15 +88,20 @@ class ScraperStorage:
         page_size: int = 50,
     ) -> None:
         upsert_sql = self._build_upsert_sql()
-        with self.conn:
-            for item in items:
-                if not item.get("id"):
-                    continue
-                row_data = {col: item.get(col) for col in self.columns}
-                if "category_id" in self.schema and row_data.get("category_id") is None:
-                    row_data["category_id"] = category_id
-                self.conn.execute(upsert_sql, row_data)
+        has_cat = "category_id" in self.schema
+        rows_to_upsert: list[dict] = []
 
+        for item in items:
+            if not item.get("id"):
+                continue
+            row_data = {col: item.get(col) for col in self.columns}
+            if has_cat and row_data.get("category_id") is None:
+                row_data["category_id"] = category_id
+            rows_to_upsert.append(row_data)
+
+        with self.conn:
+            if rows_to_upsert:
+                self.conn.executemany(upsert_sql, rows_to_upsert)
             self.conn.execute(
                 """
                 INSERT INTO state (key, value)
