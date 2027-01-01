@@ -139,7 +139,7 @@ def export_data(
     out_dir: Path,
     category_id: int,
     formats: list[str],
-) -> None:
+) -> bool:
     base_name = f"{PROJECT_NAME}_cat_{category_id}"
     exporters: dict[str, tuple[Path, Any]] = {
         "csv": (out_dir / f"{base_name}.csv", save_to_csv),
@@ -153,6 +153,7 @@ def export_data(
 
 
     exported_summary: list[str] = []
+    failed: list[str] = []
     exported_count = 0
 
     for fmt in formats:
@@ -165,6 +166,7 @@ def export_data(
             logger.error(
                 f"Cannot write '{filepath}' (file is open in another program). Skipping {fmt.upper()}."
             )
+            failed.append(fmt.upper())
             continue
         if count > 0:
             exported_count = count
@@ -180,10 +182,14 @@ def export_data(
             f"Export complete: {exported_count} unique records for category {category_id} "
             f"saved to '{out_dir}/' ({', '.join(exported_summary)})."
         )
-    else:
-        logger.info(
-            f"Finished run for category {category_id}, but no records were available to export."
-        )
+        return True
+    if failed:
+        logger.error(f"Export failed for all requested formats: {', '.join(failed)}.")
+        return False
+    logger.info(
+        f"Finished run for category {category_id}, but no records were available to export."
+    )
+    return True
 
 
 def run(
