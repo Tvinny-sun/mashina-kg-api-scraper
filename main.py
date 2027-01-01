@@ -267,6 +267,7 @@ def run(
                 storage.save_checkpoint(
                     parsed_batch, current_page, category_id, page_size=page_size
                 )
+                
                 pages_processed += 1
 
                 logger.info(
@@ -276,6 +277,11 @@ def run(
                 )
 
                 if current_page >= total_pages:
+                    storage.reset_state(category_id, purge_data=False)
+                    logger.info(
+                        f"Full catalog pass completed for category {category_id}. "
+                        "Checkpoint reset to page 1 for future runs."
+                    )
                     break
                 current_page += 1
         except Exception as e:
