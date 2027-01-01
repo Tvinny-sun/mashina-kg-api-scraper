@@ -164,7 +164,9 @@ def save_to_xlsx(
             wb = Workbook()
             ws = wb.active
 
-            assert ws is not None
+            if ws is None:
+                raise RuntimeError("Failed to initialize active worksheet in Workbook.")
+
             ws.title = "Catalog"
             ws.append(cols)
 
