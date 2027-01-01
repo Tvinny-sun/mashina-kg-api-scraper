@@ -178,6 +178,11 @@ def run(
 
         if start_page is not None:
             current_page = start_page
+        elif stop_on_existing:
+            current_page = 1
+            logging.info(
+                "Incremental mode (--stop-on-existing): starting from page 1 to check newest listings."
+            )
         else:
             last_saved = storage.get_last_page(category_id, page_size=page_size)
             current_page = last_saved if last_saved > 0 else 1

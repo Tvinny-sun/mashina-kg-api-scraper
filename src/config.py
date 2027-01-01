@@ -56,6 +56,6 @@ ITEMS_SCHEMA = {
 
 DEFAULT_QUERY_PARAMS = {
     "sort_by": "id",
-    "order": "asc",
+    "order": "desc",
 }
 
