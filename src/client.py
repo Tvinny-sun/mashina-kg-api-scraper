@@ -1,6 +1,7 @@
 import logging
 import random
 import time
+from itertools import cycle
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -39,7 +40,9 @@ class ApiClient:
         else:
             self.proxies = list(proxies) if proxies else []
 
+        self._proxy_cycle = cycle(self.proxies) if self.proxies else None
         self.session = self._create_session(referer, extra_headers)
+
 
     def _create_session(
         self,
@@ -55,7 +58,7 @@ class ApiClient:
             headers.update(extra_headers)
         session.headers.update(headers)
 
-        retry_count = 0 if self.proxies else RETRY_TOTAL
+        retry_count = 0 if len(self.proxies) > 1 else RETRY_TOTAL
         retry_strategy = Retry(
             total=retry_count,
             backoff_factor=RETRY_BACKOFF,
@@ -68,9 +71,9 @@ class ApiClient:
         return session
 
     def _pick_proxy(self) -> tuple[str | None, dict[str, str] | None]:
-        if not self.proxies:
+        if not self._proxy_cycle:
             return None, None
-        chosen = random.choice(self.proxies)
+        chosen = next(self._proxy_cycle)
         return chosen, {"http": chosen, "https": chosen}
 
     def request_json(
@@ -93,7 +96,7 @@ class ApiClient:
                 self.session.headers["User-Agent"] = random.choice(USER_AGENTS)
 
             try:
-                response = self.session.request(
+                resp = self.session.request(
                     method=method.upper(),
                     url=url,
                     params=params,
@@ -103,33 +106,22 @@ class ApiClient:
                 )
                 self._has_requested = True
 
-                if response.status_code == 403:
-                    raise PermissionError(
-                        f"Access denied (403 Forbidden) at {url}. Check headers or use a proxy."
-                    )
+                if resp.status_code == 403:
+                    raise PermissionError(f"403 Forbidden at {url}")
 
-                response.raise_for_status()
-
-                try:
-                    return response.json()
-                except requests.exceptions.JSONDecodeError as err:
-                    preview = response.text[:150].replace("\n", " ")
-                    raise ValueError(f"Expected JSON from {url}, got: {preview}") from err
-
-            except (PermissionError, requests.RequestException) as err:
+                resp.raise_for_status()
+                return resp.json()
+            except (PermissionError, requests.RequestException) as exc:
                 self._has_requested = True
-                last_error = err
+                last_error = exc
                 if proxy_url and len(self.proxies) > 1:
-                    self.proxies.remove(proxy_url)
-                    logger.warning(
-                        f"Proxy failed ({err}). Rotating to next proxy ({len(self.proxies)} left)..."
-                    )
+                    logger.warning(f"Proxy error ({exc}). Switching to next proxy...")
                     continue
                 raise
 
         if last_error is not None:
             raise last_error
-        raise RuntimeError(f"Request failed for {url}")
+        raise RuntimeError(f"All attempts failed for {url}")
 
     def get_json(self, endpoint: str, params: dict | None = None) -> dict:
         return self.request_json("GET", endpoint, params=params)
