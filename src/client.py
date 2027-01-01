@@ -21,9 +21,6 @@ from src.config import (
 
 logger = logging.getLogger(__name__)
 
-MAX_RETRY_WAIT = 15.0
-
-
 class BoundedRetry(Retry):
     def get_retry_after(self, response: Any) -> float | None:
         retry_after = super().get_retry_after(response)

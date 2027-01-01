@@ -2,8 +2,6 @@ from datetime import datetime, timezone
 import re
 import math
 from typing import Any
-
-from src.config import BASE_SITE_URL
 from src.config import BASE_SITE_URL, BRAND_ALIASES, UPPER_BRANDS
 
 
