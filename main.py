@@ -129,7 +129,13 @@ def export_data(
         if fmt not in exporters:
             continue
         filepath, export_fn = exporters[fmt]
-        count = export_fn(storage.iter_items(category_id=category_id), str(filepath))
+        try:
+            count = export_fn(storage.iter_items(category_id=category_id), str(filepath))
+        except PermissionError:
+            logging.error(
+                f"Cannot write '{filepath}' (file is open in another program). Skipping {fmt.upper()}."
+            )
+            continue
         if count > 0:
             exported_count = count
             exported_summary.append(fmt.upper())
