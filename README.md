@@ -59,9 +59,12 @@ mashina-kg-api-scraper/
 │   ├── storage.py          # Dynamic SQLite persistence, indexing, checkpoints, and deduplication
 │   └── exporter.py         # Export routines for CSV, styled XLSX, JSON, and JSONL files
 ├── tests/
-│   ├── __init__.py         # Enables unittest test discovery
-│   ├── test_parser.py      # Unit tests for parser normalization and missing fields
-│   └── test_storage.py     # Unit tests for dynamic SQLite schema, upserts, and checkpoints
+│   ├── __init__.py       # Enables unittest test discovery
+│   ├── test_client.py    # Unit tests for HTTP session, proxy rotation, and retries
+│   ├── test_exporter.py  # Unit tests for CSV, styled/streaming XLSX, JSON, and JSONL
+│   ├── test_main.py      # Unit tests for CLI args, checkpoints, exports, and exit codes
+│   ├── test_parser.py    # Unit tests for parser normalization and missing fields
+│   └── test_storage.py   # Unit tests for dynamic SQLite schema, upserts, and checkpoints
 ├── output/                 # Auto-created directory for DB, logs, and exports (gitignored)
 ├── main.py                 # CLI entry point with argument parsing and fail-safe export
 ├── requirements.txt        # Python package dependencies
