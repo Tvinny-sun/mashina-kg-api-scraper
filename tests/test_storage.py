@@ -77,6 +77,53 @@ class TestScraperStorage(unittest.TestCase):
         self.storage.reset_state(category_id=1, purge_data=True)
         self.assertEqual(self.storage.count_items(category_id=1), 0)
 
+    def test_zero_id_is_saved_and_updated(self):
+        self.storage.save_checkpoint(
+            [{"id": 0, "title": "Zero ID Car", "price": 100.0}],
+            page=1,
+            category_id=1,
+        )
+        self.assertEqual(self.storage.count_items(category_id=1), 1)
+        self.assertTrue(self.storage.has_all_ids([0], category_id=1))
+
+        self.storage.save_checkpoint(
+            [{"id": 0, "title": "Zero ID Updated", "price": 250.0}],
+            page=2,
+            category_id=1,
+        )
+        items = self.storage.get_all_items(category_id=1)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["id"], 0)
+        self.assertEqual(items[0]["title"], "Zero ID Updated")
+        self.assertEqual(items[0]["price"], 250.0)
+
+    def test_reserved_sql_keywords_in_table_and_columns(self):
+        reserved_schema = {
+            "id": "INTEGER PRIMARY KEY",
+            "category_id": "INTEGER",
+            "order": "INTEGER",
+            "group": "TEXT",
+        }
+        with ScraperStorage(
+            db_path=":memory:",
+            schema=reserved_schema,
+            table_name="select",
+        ) as custom_storage:
+            custom_storage.save_checkpoint(
+                [{"id": 1, "order": 10, "group": "SUV"}],
+                page=1,
+                category_id=1,
+            )
+            self.assertEqual(custom_storage.count_items(category_id=1), 1)
+            self.assertTrue(custom_storage.has_all_ids([1], category_id=1))
+
+            rows = custom_storage.get_all_items(category_id=1)
+            self.assertEqual(rows[0]["order"], 10)
+            self.assertEqual(rows[0]["group"], "SUV")
+
+            custom_storage.reset_state(category_id=1, purge_data=True)
+            self.assertEqual(custom_storage.count_items(category_id=1), 0)
+
 if __name__ == "__main__":
     unittest.main()
 
