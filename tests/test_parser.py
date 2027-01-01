@@ -1,47 +1,91 @@
 import unittest
 
-from src.parser import build_listing_url, guess_model, normalize_brand, parse_car_item
+from src.parser import (
+    build_listing_url,
+    cast_float,
+    cast_int,
+    extract_original_price,
+    extract_text_field,
+    get_nested,
+    guess_model,
+    normalize_brand,
+    parse_car_item,
+)
 
 
 class TestParser(unittest.TestCase):
-    def test_brand_normalization(self):
+    def test_helpers_nested_and_casts(self):
+        data = {"a": {"b": [10, {"c": "ok"}]}}
+        self.assertEqual(get_nested(data, "a", "b", 1, "c"), "ok")
+        self.assertEqual(get_nested(data, "a", "b", 5, fallback="def"), "def")
+        self.assertIsNone(get_nested(None, "a"))
+
+        self.assertEqual(cast_int("1500.9"), 1500)
+        self.assertIsNone(cast_int("invalid"))
+        self.assertEqual(cast_float("2.5"), 2.5)
+        self.assertIsNone(cast_float(""))
+
+    def test_brand_and_multiword_models(self):
         self.assertEqual(normalize_brand("bmw"), "BMW")
         self.assertEqual(normalize_brand("mercedes-benz"), "Mercedes-Benz")
-        self.assertEqual(normalize_brand("toyota"), "Toyota")
         self.assertEqual(normalize_brand(None), "")
 
-    def test_guess_model_from_title(self):
-        self.assertEqual(guess_model("BMW X5 2020", "BMW"), "X5")
-        self.assertEqual(
-            guess_model("Mercedes-Benz E-Class 2018", "Mercedes-Benz"), "E-Class"
-        )
+        self.assertEqual(guess_model("Land Rover Range Rover 2021", "Land Rover"), "Range Rover")
+        self.assertEqual(guess_model("Toyota Land Cruiser 200 2019 г.", "Toyota"), "Land Cruiser 200")
+        self.assertEqual(guess_model("Hyundai Santa Fe 2018", "Hyundai"), "Santa Fe")
         self.assertEqual(guess_model("Toyota", "Toyota"), "")
-        self.assertEqual(guess_model("", "BMW"), "")
 
-    def test_build_listing_url(self):
+    def test_build_listing_url_and_extractors(self):
         expected = "https://mashina.kg/details/bmw-x5-12345"
         self.assertEqual(build_listing_url("bmw-x5-12345"), expected)
         self.assertEqual(build_listing_url("/details/bmw-x5-12345/"), expected)
         self.assertEqual(build_listing_url(None), "")
 
+        rec = {
+            "prices": [
+                {"amount": 2900000, "currency": "KGS", "is_original": False},
+                {"amount": 35000, "currency": "USD", "is_original": True},
+            ],
+            "analytics_params": {"transmission": "Automatic"},
+            "city": {"name": "Bishkek"},
+        }
+        self.assertEqual(extract_original_price(rec), (35000, "USD"))
+        self.assertEqual(extract_text_field(rec, "transmission", "gearbox"), "Automatic")
+        self.assertEqual(extract_text_field(rec, "city"), "Bishkek")
     def test_parse_full_item(self):
         raw = {
             "id": 12345,
-            "title": "BMW X5 2020",
-            "slug": "bmw-x5-12345",
-            "prices": [{"amount": 35000, "currency": "USD"}],
-            "analytics_params": {"brand": "bmw", "model": "X5", "year": 2020},
+            "title": "Toyota Land Cruiser 200 2020",
+            "slug": "toyota-land-cruiser-200-12345",
+            "prices": [
+                {"amount": 4500000, "currency": "KGS", "is_original": False},
+                {"amount": 52000, "currency": "USD", "is_original": True},
+            ],
+            "analytics_params": {
+                "brand": "toyota",
+                "year": 2020,
+                "mileage": 65000,
+                "engine_volume": 4.5,
+                "transmission": "Automatic",
+                "body_type": "SUV",
+                "city": "Bishkek",
+            },
         }
         parsed = parse_car_item(raw, category_id=1)
 
         self.assertEqual(parsed["id"], 12345)
         self.assertEqual(parsed["category_id"], 1)
-        self.assertEqual(parsed["brand"], "BMW")
-        self.assertEqual(parsed["model"], "X5")
+        self.assertEqual(parsed["brand"], "Toyota")
+        self.assertEqual(parsed["model"], "Land Cruiser 200")
         self.assertEqual(parsed["year"], 2020)
-        self.assertEqual(parsed["price"], 35000.0)
+        self.assertEqual(parsed["price"], 52000.0)
         self.assertEqual(parsed["currency"], "USD")
-        self.assertEqual(parsed["url"], "https://mashina.kg/details/bmw-x5-12345")
+        self.assertEqual(parsed["mileage_km"], 65000)
+        self.assertEqual(parsed["engine_volume"], 4.5)
+        self.assertEqual(parsed["transmission"], "Automatic")
+        self.assertEqual(parsed["body_type"], "SUV")
+        self.assertEqual(parsed["city"], "Bishkek")
+        self.assertEqual(parsed["url"], "https://mashina.kg/details/toyota-land-cruiser-200-12345")
         self.assertTrue(parsed["scraped_at"].endswith("Z"))
 
     def test_parse_missing_and_invalid_fields_without_crash(self):
@@ -61,6 +105,9 @@ class TestParser(unittest.TestCase):
         self.assertIsNone(parsed["price"])
         self.assertEqual(parsed["currency"], "")
         self.assertIsNone(parsed["year"])
+        self.assertIsNone(parsed["mileage_km"])
+        self.assertIsNone(parsed["engine_volume"])
+        self.assertEqual(parsed["transmission"], "")
         self.assertEqual(parsed["url"], "")
 
 
