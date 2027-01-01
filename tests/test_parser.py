@@ -157,6 +157,7 @@ class TestParser(unittest.TestCase):
         self.assertEqual(cast_float("35 000"), 35000.0)
         self.assertEqual(normalize_brand("land-rover"), "Land Rover")
         self.assertEqual(guess_model("Chevrolet Trax I Рестайлинг 1.6d AT 2018", "Chevrolet"), "Trax I Рестайлинг")
+
         ev_raw = {
             "id": 777,
             "title": "Hyundai Ioniq 5 2022",
@@ -170,6 +171,16 @@ class TestParser(unittest.TestCase):
         self.assertIsNone(parsed_ev["engine_volume"])
         self.assertEqual(parsed_ev["battery_kwh"], 77.4)
 
+        petrol_typo_raw = {
+            "id": 778,
+            "title": "Toyota Camry 2020",
+            "brand": "toyota",
+            "engine_volume": 20,
+            "fuel_type": "бензин",
+        }
+        parsed_petrol = parse_car_item(petrol_typo_raw)
+        self.assertEqual(parsed_petrol["engine_volume"], 20.0)
+        self.assertIsNone(parsed_petrol["battery_kwh"])
 
 
 if __name__ == "__main__":
