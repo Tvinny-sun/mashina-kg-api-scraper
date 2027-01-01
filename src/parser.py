@@ -50,13 +50,12 @@ def guess_model(heading: str, make: str) -> str:
     cleaned = heading.strip()
     if not cleaned or not make:
         return ""
-    rx = re.compile(
-        rf"^{re.escape(make.replace('-', ' '))}(?:\s+|$)|^{re.escape(make)}\s+",
-        re.IGNORECASE,
-    )
+    make_variants = {make.strip(), make.replace("-", " ").strip()}
+    pattern = "|".join(re.escape(v) for v in sorted(make_variants, key=len, reverse=True) if v)
+    rx = re.compile(rf"^(?:{pattern})(?:\s+|$)", re.IGNORECASE)
     cleaned = rx.sub("", cleaned, count=1).strip()
-    tokens = cleaned.split()
-    return tokens[0] if tokens else ""
+    cleaned = re.sub(r"[\s,]+(?:19|20)\d{2}(?:\s*(?:г\.?|года?|р\.?))?$", "", cleaned, flags=re.IGNORECASE).strip()
+    return cleaned
 
 
 def build_listing_url(raw_slug: Any) -> str:
