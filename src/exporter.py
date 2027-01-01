@@ -209,9 +209,7 @@ def save_to_json(rows: Iterable[dict], filepath: str) -> int:
             for idx, record in enumerate(chain([first], iterator)):
                 if idx > 0:
                     f.write(",\n")
-                dumped = json.dumps(record, ensure_ascii=False, indent=2)
-                indented = "\n".join(f"  {line}" for line in dumped.splitlines())
-                f.write(indented)
+                f.write("  " + json.dumps(record, ensure_ascii=False))
                 count += 1
             f.write("\n]\n")
         os.replace(tmp_path, target)
