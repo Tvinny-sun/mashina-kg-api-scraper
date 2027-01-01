@@ -219,68 +219,73 @@ def run(
 
         had_error = False
 
-        while True:
-            if max_pages is not None and pages_processed >= max_pages:
-                break
+        try:
+            while True:
+                if max_pages is not None and pages_processed >= max_pages:
+                    break
 
-            params = {
-                **DEFAULT_QUERY_PARAMS,
-                "category_id": category_id,
-                "page": current_page,
-                "size": page_size,
-            }
+                params = {
+                    **DEFAULT_QUERY_PARAMS,
+                    "category_id": category_id,
+                    "page": current_page,
+                    "size": page_size,
+                }
 
-            try:
                 data = client.get_json(LISTINGS_ENDPOINT, params=params)
-            except Exception as e:
-                saved_page = storage.get_last_page(category_id, page_size=page_size)
-                logger.error(
-                    f"Error on page {current_page}: {e}. "
-                    f"Last saved checkpoint in DB: page {saved_page}."
+                if not isinstance(data, dict):
+                    raise ValueError(f"Expected dict response on page {current_page}, got {type(data).__name__}.")
+
+                raw_items = data.get("items")
+                raw_pages = data.get("pages")
+                if not isinstance(raw_items, list) or isinstance(raw_pages, bool) or not isinstance(raw_pages, int):
+                    raise ValueError(f"Unexpected API schema on page {current_page}: missing valid 'items' or 'pages'.")
+                total_pages = raw_pages
+                total_ads = data.get("total", 0)
+
+                if not raw_items:
+                    logger.info("No more items returned. Finishing scraping.")
+                    break
+
+                parsed_batch = [
+                    item
+                    for raw in raw_items
+                    if isinstance(raw, dict)
+                    and (item := parse_car_item(raw, category_id=category_id)).get("id") is not None
+                ]
+                if not parsed_batch:
+                    raise ValueError(
+                        f"API returned {len(raw_items)} items on page {current_page}, "
+                        f"but 0 had a valid 'id'. API response schema may have changed."
+                    )
+
+                if stop_on_existing and storage.has_all_ids([x["id"] for x in parsed_batch]):
+                    logger.info(
+                        f"Page {current_page}: all {len(parsed_batch)} items already exist in DB. Stopping early."
+                    )
+                    break
+
+                storage.save_checkpoint(
+                    parsed_batch, current_page, category_id, page_size=page_size
                 )
-                had_error = True
-                break
+                pages_processed += 1
 
-            items = data.get("items") or []
-            total_pages = data.get("pages", 1)
-            total_ads = data.get("total", 0)
-
-            if not items:
-                logger.info("No more items returned. Finishing scraping.")
-                break
-
-            parsed_batch = [
-                item
-                for raw in items
-                if (item := parse_car_item(raw, category_id=category_id)).get("id") is not None
-            ]
-            if not parsed_batch:
-                raise ValueError(
-                    f"API returned {len(items)} items on page {current_page}, "
-                    f"but 0 had a valid 'id'. API response schema may have changed."
-                )
-
-            if stop_on_existing and storage.has_all_ids([x["id"] for x in parsed_batch]):
                 logger.info(
-                    f"Page {current_page}: all {len(parsed_batch)} items already exist in DB. Stopping early."
+                    f"Page {current_page}/{total_pages} | Saved batch: {len(parsed_batch)} | "
+                    f"Unique in DB (cat {category_id}): {storage.count_items(category_id)} "
+                    f"(total on site: {total_ads})"
                 )
-                break
 
-            storage.save_checkpoint(
-                parsed_batch, current_page, category_id, page_size=page_size
+                if current_page >= total_pages:
+                    break
+                current_page += 1
+        except Exception as e:
+            saved_page = storage.get_last_page(category_id, page_size=page_size)
+            logger.exception(
+                f"Error on page {current_page}: {e}. "
+                f"Last saved checkpoint in DB: page {saved_page}."
             )
-            pages_processed += 1
+            had_error = True
 
-            logger.info(
-                f"Page {current_page}/{total_pages} | Saved batch: {len(parsed_batch)} | "
-                f"Unique in DB (cat {category_id}): {storage.count_items(category_id)} "
-                f"(total on site: {total_ads})"
-            )
-
-            if current_page >= total_pages:
-                break
-
-            current_page += 1
     finally:
         try:
             export_data(storage, out_dir, category_id, active_formats)
