@@ -15,6 +15,7 @@ EXCEL_CENTERED_COLS = (
     "year",
     "mileage_km",
     "engine_volume",
+    "battery_kwh",
     "currency",
     "id",
     "category_id",
@@ -47,6 +48,7 @@ ITEMS_SCHEMA = {
     "currency": "TEXT",
     "mileage_km": "INTEGER",
     "engine_volume": "REAL",
+    "battery_kwh": "REAL",
     "transmission": "TEXT",
     "body_type": "TEXT",
     "city": "TEXT",
@@ -58,5 +60,16 @@ ITEMS_SCHEMA = {
 DEFAULT_QUERY_PARAMS = {
     "sort_by": "id",
     "order": "desc",
+}
+
+UPPER_BRANDS = {"bmw", "kia", "byd", "gac", "jac", "mg", "uaz", "vaz", "gaz", "gmc", "ram"}
+
+BRAND_ALIASES = {
+    "land-rover": "Land Rover",
+    "alfa-romeo": "Alfa Romeo",
+    "aston-martin": "Aston Martin",
+    "great-wall": "Great Wall",
+    "mercedes-benz": "Mercedes-Benz",
+    "rolls-royce": "Rolls-Royce",
 }
 
