@@ -98,9 +98,9 @@ def style_worksheet(ws: "Worksheet", max_width: int = 48) -> None:
 
     col_map = {str(c.value).lower(): idx for idx, c in enumerate(ws[1], start=1)}
 
-    price_idxs = {col_map[c] for c in EXCEL_PRICE_COLS if c in col_map}
-    center_idxs = {col_map[c] for c in EXCEL_CENTERED_COLS if c in col_map}
-    url_idxs = {col_map[c] for c in EXCEL_URL_COLS if c in col_map}
+    price_idxs = {col_map[c.lower()] for c in EXCEL_PRICE_COLS if c.lower() in col_map}
+    center_idxs = {col_map[c.lower()] for c in EXCEL_CENTERED_COLS if c.lower() in col_map}
+    url_idxs = {col_map[c.lower()] for c in EXCEL_URL_COLS if c.lower() in col_map}
 
     for r_idx, row in enumerate(ws.iter_rows(min_row=2), start=2):
         shaded = r_idx % 2 == 0
