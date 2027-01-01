@@ -218,13 +218,17 @@ def run(
                 f"Checkpoint reset for category {category_id}. Starting from page 1."
             )
 
-        if start_page is not None:
-            current_page = start_page
-        elif stop_on_existing:
+        if stop_on_existing:
             current_page = 1
+            if start_page is not None and start_page != 1:
+                logger.warning(
+                    "--start-page is ignored when --stop-on-existing is enabled; starting from page 1."
+                )
             logger.info(
                 "Incremental mode (--stop-on-existing): starting from page 1 to check newest listings."
             )
+        elif start_page is not None:
+            current_page = start_page
         else:
             last_saved = storage.get_last_page(category_id, page_size=page_size)
             current_page = last_saved + 1 if last_saved > 0 else 1
@@ -279,7 +283,8 @@ def run(
                     )
 
                 all_existing = stop_on_existing and storage.has_all_ids(
-                    [x["id"] for x in parsed_batch]
+                    [x["id"] for x in parsed_batch],
+                    category_id=category_id,
                 )
 
                 storage.save_checkpoint(
