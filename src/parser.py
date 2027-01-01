@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import re
+import math
 from typing import Any
 
 from src.config import BASE_SITE_URL
@@ -18,23 +19,28 @@ def get_nested(obj: Any, *path: str | int, fallback: Any = None) -> Any:
     return fallback if node is None else node
 
 
+def _clean_numeric_str(val: Any) -> Any:
+    if isinstance(val, str):
+        return val.replace("\xa0", "").replace(" ", "").replace(",", ".").strip()
+    return val
+
 def cast_float(val: Any) -> float | None:
-    if val in (None, ""):
+    if val in (None, "") or isinstance(val, bool):
         return None
     try:
-        return float(val)
+        num = float(_clean_numeric_str(val))
+        return num if math.isfinite(num) else None
     except (ValueError, TypeError):
         return None
-
 
 def cast_int(val: Any) -> int | None:
-    if val in (None, ""):
+    num = cast_float(val)
+    if num is None:
         return None
     try:
-        return int(float(val))
-    except (ValueError, TypeError):
+        return int(num)
+    except (ValueError, TypeError, OverflowError):
         return None
-
 
 def normalize_brand(raw: Any) -> str:
     text = str(raw or "").strip()
@@ -59,7 +65,7 @@ def guess_model(heading: str, make: str) -> str:
         r"(?:[\s,]+(?:19|20)\d{2}(?:\s*(?:г\.?|года?|р\.?))?)$", "", cleaned, flags=re.IGNORECASE
     ).strip()
     cleaned = re.sub(
-        r"(?:\s+\d+(?:[.,]\d+)?\s*(?:л|l|d|i|t|td|tdi|tsi|fsi|gdi|crdi|квт|kw)?\s*(?:AT|MT|CVT|AMT|DCT|АКПП|МКПП)?)$",
+        r"(?:\s+\d+(?:[.,]\d+)?\s*(?:л|l|d|i|t|td|tdi|tsi|fsi|gdi|crdi|квт|kw)\s*(?:AT|MT|CVT|AMT|DCT|АКПП|МКПП)?)$",
         "",
         cleaned,
         flags=re.IGNORECASE,

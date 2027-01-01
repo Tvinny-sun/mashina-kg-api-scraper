@@ -1,5 +1,4 @@
 from pathlib import Path
-import logging
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -10,10 +9,17 @@ import main as app
 
 class TestMainCLI(unittest.TestCase):
     def tearDown(self):
-        root = logging.getLogger()
-        for handler in list(root.handlers):
+        for handler in list(app.logger.handlers):
+            app.logger.removeHandler(handler)
             handler.close()
-            root.removeHandler(handler)
+
+    def test_invalid_cli_args_rejected(self):
+        for bad_args in (["main.py", "--size", "0"], ["main.py", "--delay", "-1"], ["main.py", "--start-page", "0"]):
+            with patch("sys.argv", bad_args):
+                with self.assertRaises(SystemExit) as cm:
+                    app.parse_args()
+                self.assertEqual(cm.exception.code, 2)
+
 
     def test_parse_args_defaults_and_custom(self):
         with patch("sys.argv", ["main.py"]):
@@ -96,6 +102,42 @@ class TestMainCLI(unittest.TestCase):
             log_2 = (dir_2 / "scraper.log").read_text(encoding="utf-8")
             self.assertEqual(len(log_1.strip().splitlines()), 2)
             self.assertEqual(len(log_2.strip().splitlines()), 2)
+
+    def test_invalid_api_schema_exits_with_code_1_and_logs_traceback(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            out_dir = Path(tmpdir) / "out"
+            mock_client = MagicMock()
+            mock_client.get_json.return_value = {"message": "blocked"}
+            with patch("main.ApiClient", return_value=mock_client):
+                with self.assertRaises(SystemExit) as cm:
+                    app.run(output_dir=str(out_dir), formats=["csv"])
+                self.assertEqual(cm.exception.code, 1)
+            log_text = (out_dir / "scraper.log").read_text(encoding="utf-8")
+            self.assertIn("Traceback", log_text)
+
+    def test_full_pass_resets_checkpoint_and_stop_on_existing_updates_price(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            out_dir = Path(tmpdir) / "out"
+            mock_client = MagicMock()
+            mock_client.get_json.return_value = {
+                "items": [{"id": 10, "title": "BMW X5 2020", "brand": "bmw", "price": 100}],
+                "pages": 1,
+                "total": 1,
+            }
+            with patch("main.ApiClient", return_value=mock_client):
+                app.run(output_dir=str(out_dir), formats=["csv"])
+                mock_client.get_json.return_value = {
+                    "items": [{"id": 10, "title": "BMW X5 2020", "brand": "bmw", "price": 999}],
+                    "pages": 2,
+                    "total": 2,
+                }
+                app.run(output_dir=str(out_dir), stop_on_existing=True, formats=["csv"])
+                self.assertEqual(mock_client.get_json.call_args.kwargs["params"]["page"], 1)
+                csv_text = (out_dir / "mashina_cars_cat_1.csv").read_text(encoding="utf-8-sig")
+                self.assertIn("999", csv_text)
+                mock_client.get_json.return_value = {"items": [], "pages": 1, "total": 0}
+                app.run(output_dir=str(out_dir), purge=True, formats=["csv"])
+                self.assertFalse((out_dir / "mashina_cars_cat_1.csv").exists())
 
 
 if __name__ == "__main__":

@@ -146,8 +146,30 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed["mileage_km"], 167000)
         self.assertEqual(parsed["engine_volume"], 2.0)
         self.assertEqual(parsed["transmission"], "автомат")
+        self.assertEqual(parsed["model"], "Sorento")
         self.assertEqual(parsed["body_type"], "внедорожник 5 дв.")
         self.assertEqual(parsed["city"], "Кочкор-Ата")
+
+    def test_edge_numbers_brand_aliases_and_ev_battery(self):
+        self.assertIsNone(cast_float("inf"))
+        self.assertIsNone(cast_float("nan"))
+        self.assertIsNone(cast_int("inf"))
+        self.assertEqual(cast_float("35 000"), 35000.0)
+        self.assertEqual(normalize_brand("land-rover"), "Land Rover")
+        self.assertEqual(guess_model("Chevrolet Trax I Рестайлинг 1.6d AT 2018", "Chevrolet"), "Trax I Рестайлинг")
+        ev_raw = {
+            "id": 777,
+            "title": "Hyundai Ioniq 5 2022",
+            "brand": "hyundai",
+            "mileage": 0,
+            "engine_volume": 77.4,
+            "fuel_type": "электро",
+        }
+        parsed_ev = parse_car_item(ev_raw)
+        self.assertEqual(parsed_ev["mileage_km"], 0)
+        self.assertIsNone(parsed_ev["engine_volume"])
+        self.assertEqual(parsed_ev["battery_kwh"], 77.4)
+
 
 
 if __name__ == "__main__":

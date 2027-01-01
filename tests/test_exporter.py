@@ -93,9 +93,25 @@ class TestExporter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             csv_path = Path(tmpdir) / "no_xl.csv"
             json_path = Path(tmpdir) / "no_xl.json"
-            with unittest.mock.patch.dict("sys.modules", {"openpyxl": None}):
-                self.assertEqual(save_to_csv(iter(self.rows), str(csv_path)), 2)
-                self.assertEqual(save_to_json(iter(self.rows), str(json_path)), 2)
+        with unittest.mock.patch.dict("sys.modules", {"openpyxl": None}):
+            self.assertEqual(save_to_csv(iter(self.rows), str(csv_path)), 2)
+            self.assertEqual(save_to_json(iter(self.rows), str(json_path)), 2)
+
+    def test_formula_injection_escaped_in_csv_and_xlsx(self):
+        malicious = [{"id": 1, "title": '=HYPERLINK("http://evil.test","Click")', "price": 100.0, "url": ""}]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = Path(tmpdir) / "safe.csv"
+            xlsx_path = Path(tmpdir) / "safe.xlsx"
+            save_to_csv(iter(malicious), str(csv_path))
+            save_to_xlsx(iter(malicious), str(xlsx_path))
+            with csv_path.open("r", encoding="utf-8-sig") as f:
+                csv_rows = list(csv.DictReader(f, delimiter=";"))
+            self.assertTrue(csv_rows[0]["title"].startswith("'="))
+            wb = openpyxl.load_workbook(xlsx_path)
+            ws = wb.active
+            assert ws is not None
+            self.assertTrue(str(ws["B2"].value).startswith("'="))
+            wb.close()
 
 
 if __name__ == "__main__":

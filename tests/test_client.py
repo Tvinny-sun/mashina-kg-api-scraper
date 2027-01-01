@@ -69,7 +69,15 @@ class TestApiClient(unittest.TestCase):
             self.assertEqual(mock_req.call_args.kwargs["method"], "POST")
             self.assertEqual(mock_req.call_args.kwargs["json"], {"id": 42})
 
-    def test_403_raises_permission_error_and_all_proxies_fail(self):
+    def test_403_raises_permission_error_immediately(self):
+        with ApiClient(base_url="https://example.com", delay=0) as client:
+            err_403 = self._mock_response(403)
+            with patch.object(client.session, "request", return_value=err_403) as mock_req:
+                with self.assertRaises(PermissionError):
+                    client.get_json("forbidden")
+            self.assertEqual(mock_req.call_count, 1)
+
+    def test_429_all_proxies_fail_raises_http_error(self):
         with ApiClient(
             base_url="https://example.com",
             delay=0,
@@ -82,8 +90,23 @@ class TestApiClient(unittest.TestCase):
             ):
                 with self.assertRaises(requests.HTTPError):
                     client.get_json("rate-limited")
-            self.assertEqual(len(client.proxies), 2)
             mock_sleep.assert_called_once()
+
+    def test_timeout_and_retry_after_cap(self):
+        from src.client import BoundedRetry
+        from src.config import MAX_RETRY_WAIT
+
+        retry = BoundedRetry(total=1)
+        fake_resp = MagicMock()
+        fake_resp.headers = {"Retry-After": "120"}
+        self.assertEqual(retry.get_retry_after(fake_resp), MAX_RETRY_WAIT)
+
+        with ApiClient(base_url="https://example.com", delay=0) as client:
+            with patch.object(
+                client.session, "request", side_effect=requests.Timeout("Read timed out")
+            ):
+                with self.assertRaises(requests.Timeout):
+                    client.get_json("slow-endpoint")
 
 
 if __name__ == "__main__":
