@@ -108,6 +108,36 @@ class TestApiClient(unittest.TestCase):
                 with self.assertRaises(requests.Timeout):
                     client.get_json("slow-endpoint")
 
+    def test_html_response_json_decode_error_rotates_proxy(self):
+        with ApiClient(
+            base_url="https://example.com",
+            delay=0,
+            proxies=["http://p1:8080", "http://p2:8080"],
+        ) as client:
+            html_resp = self._mock_response(200)
+            html_resp.json.side_effect = requests.exceptions.JSONDecodeError(
+                "Expecting value", "<html>Blocked</html>", 0
+            )
+            ok_200 = self._mock_response(200, {"items": [1, 2, 3]})
+
+            with (
+                patch("src.client.time.sleep") as mock_sleep,
+                patch.object(
+                    client.session, "request", side_effect=[html_resp, ok_200]
+                ) as mock_req,
+            ):
+                data = client.get_json("cars", params={"page": 1})
+
+            self.assertEqual(data, {"items": [1, 2, 3]})
+            self.assertEqual(mock_req.call_count, 2)
+            self.assertEqual(
+                mock_req.call_args_list[0].kwargs["proxies"]["http"], "http://p1:8080"
+            )
+            self.assertEqual(
+                mock_req.call_args_list[1].kwargs["proxies"]["http"], "http://p2:8080"
+            )
+            mock_sleep.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
