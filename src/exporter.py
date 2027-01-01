@@ -1,7 +1,9 @@
 import csv
 import json
 import logging
+import os
 import re
+import tempfile
 from collections.abc import Iterable
 from itertools import chain
 from pathlib import Path
@@ -18,35 +20,48 @@ from src.config import (
 )
 
 logger = logging.getLogger(__name__)
-
 _ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
 
+def escape_formula(val: Any) -> Any:
+    if isinstance(val, str) and val.startswith(_FORMULA_PREFIXES):
+        return f"'{val}"
+    return val
 
 def sanitize_excel_value(val: Any) -> Any:
     if val is None:
         return ""
     if isinstance(val, str):
-        return _ILLEGAL_XML_RE.sub("", val)
+        cleaned = _ILLEGAL_XML_RE.sub("", val)
+        return escape_formula(cleaned)
     return val
 
+def _make_temp_path(target: Path) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.stem}_", suffix=".tmp", dir=target.parent)
+    os.close(fd)
+    return Path(tmp_name)
 
 def save_to_csv(rows: Iterable[dict], filepath: str) -> int:
     iterator = iter(rows)
     first = next(iterator, None)
     if first is None:
         return 0
-
     target = Path(filepath)
-    target.parent.mkdir(parents=True, exist_ok=True)
-
+    tmp_path = _make_temp_path(target)
     count = 0
-    with open(target, "w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=list(first.keys()), delimiter=";")
-        writer.writeheader()
-        for row in chain([first], iterator):
-            writer.writerow(row)
-            count += 1
-
+    try:
+        with open(tmp_path, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.DictWriter(f, fieldnames=list(first.keys()), delimiter=";")
+            writer.writeheader()
+            for row in chain([first], iterator):
+                safe_row = {k: escape_formula(v) for k, v in row.items()}
+                writer.writerow(safe_row)
+                count += 1
+        os.replace(tmp_path, target)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return count
 
 
@@ -125,13 +140,12 @@ def save_to_xlsx(
 
     iterator = iter(rows)
     first = next(iterator, None)
+
     if first is None:
         return 0
 
     target = Path(filepath)
-    target.parent.mkdir(parents=True, exist_ok=True)
     cols = list(first.keys())
-
     buffered: list[dict] = []
     use_write_only = False
 
@@ -143,28 +157,42 @@ def save_to_xlsx(
                 f"Row count exceeds {max_styled_rows}. Switching to unstyled write_only mode."
             )
             break
+    tmp_path = _make_temp_path(target)
 
-    if not use_write_only:
-        wb = Workbook()
-        ws = wb.active
-        assert ws is not None
-        ws.title = "Catalog"
+    try:
+        if not use_write_only:
+            wb = Workbook()
+            ws = wb.active
+
+            assert ws is not None
+            ws.title = "Catalog"
+            ws.append(cols)
+
+            for item in buffered:
+                ws.append([sanitize_excel_value(item.get(k)) for k in cols])
+            style_worksheet(ws)
+            wb.save(tmp_path)
+            wb.close()
+            os.replace(tmp_path, target)
+            return len(buffered)
+        
+        wb = Workbook(write_only=True)
+        ws = wb.create_sheet(title="Catalog")
         ws.append(cols)
-        for item in buffered:
-            ws.append([sanitize_excel_value(item.get(k)) for k in cols])
-        style_worksheet(ws)
-        wb.save(target)
-        return len(buffered)
+        count = 0
 
-    wb = Workbook(write_only=True)
-    ws = wb.create_sheet(title="Catalog")
-    ws.append(cols)
-    count = 0
-    for item in chain(buffered, iterator):
-        ws.append([sanitize_excel_value(item.get(k)) for k in cols])
-        count += 1
-    wb.save(target)
-    return count
+        for item in chain(buffered, iterator):
+            ws.append([sanitize_excel_value(item.get(k)) for k in cols])
+            count += 1
+
+        wb.save(tmp_path)
+        wb.close()
+        os.replace(tmp_path, target)
+        return count
+    
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def save_to_json(rows: Iterable[dict], filepath: str) -> int:
@@ -173,18 +201,23 @@ def save_to_json(rows: Iterable[dict], filepath: str) -> int:
     if first is None:
         return 0
     target = Path(filepath)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = _make_temp_path(target)
     count = 0
-    with open(target, "w", encoding="utf-8") as f:
-        f.write("[\n")
-        for idx, record in enumerate(chain([first], iterator)):
-            if idx > 0:
-                f.write(",\n")
-            dumped = json.dumps(record, ensure_ascii=False, indent=2)
-            indented = "\n".join(f"  {line}" for line in dumped.splitlines())
-            f.write(indented)
-            count += 1
-        f.write("\n]\n")
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            f.write("[\n")
+            for idx, record in enumerate(chain([first], iterator)):
+                if idx > 0:
+                    f.write(",\n")
+                dumped = json.dumps(record, ensure_ascii=False, indent=2)
+                indented = "\n".join(f"  {line}" for line in dumped.splitlines())
+                f.write(indented)
+                count += 1
+            f.write("\n]\n")
+        os.replace(tmp_path, target)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return count
 
 
@@ -194,10 +227,16 @@ def save_to_jsonl(rows: Iterable[dict], filepath: str) -> int:
     if first is None:
         return 0
     target = Path(filepath)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = _make_temp_path(target)
     total = 0
-    with open(target, "w", encoding="utf-8") as f:
-        for record in chain([first], iterator):
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
-            total += 1
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            for record in chain([first], iterator):
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                total += 1
+        os.replace(tmp_path, target)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return total
+

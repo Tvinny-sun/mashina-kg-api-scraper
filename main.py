@@ -169,6 +169,11 @@ def export_data(
         if count > 0:
             exported_count = count
             exported_summary.append(fmt.upper())
+        else:
+            try:
+                filepath.unlink(missing_ok=True)
+            except PermissionError:
+                logger.warning(f"Cannot remove stale '{filepath}' (file is open in another program).")
 
     if exported_summary:
         logger.info(
