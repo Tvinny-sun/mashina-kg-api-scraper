@@ -37,7 +37,8 @@ A fast, resilient Python scraper for extracting vehicle listings from **[mashina
 | `price` | `float \| null` | Numeric listing price | `35000.0` |
 | `currency` | `str` | Price currency code | `USD`, `KGS` |
 | `mileage_km` | `int \| null` | Vehicle mileage in kilometers | `85000` |
-| `engine_volume` | `float \| null` | Engine displacement in liters | `3.0` |
+| `engine_volume` | `float \| null` | Engine displacement in liters (`null` for EVs) | `3.0` |
+| `battery_kwh` | `float \| null` | Battery capacity in kWh (electric vehicles) | `77.4` |
 | `transmission` | `str` | Gearbox / transmission type | `Automatic` |
 | `body_type` | `str` | Vehicle body style | `SUV` |
 | `city` | `str` | Listing location city | `Bishkek` |
@@ -128,9 +129,9 @@ mashina-kg-api-scraper/
 - `--proxy` — optional HTTP/SOCKS5 proxy URL or comma-separated list for rotation (e.g. `http://p1:8080,http://p2:8080`).
 - `--output-dir` — custom directory path for saving SQLite DB, logs, and exported files (default: `output/`).
 - `--formats` — output export formats: `csv`, `xlsx`, `json`, `jsonl` (default: `csv xlsx`).
-- `--stop-on-existing` — starts from page 1 and stops early when a page contains only items already saved in SQLite.
+- `--stop-on-existing` — starts from page 1, updates existing records (e.g., prices), and stops early once a full page of already-saved listings is reached without overwriting the full-pass checkpoint.
 - `--reset` — clears saved SQLite checkpoint state for the selected category to restart from page 1.
-- `--purge` — deletes all previously saved listings for the selected category from SQLite before scraping (implies `--reset`).
+- `--purge` — deletes all previously saved listings for the selected category from SQLite before scraping (implies `--reset`) and removes stale export files if no new records are found.
 
 ## Disclaimer
 
