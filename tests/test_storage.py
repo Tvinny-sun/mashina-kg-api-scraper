@@ -21,6 +21,7 @@ class TestScraperStorage(unittest.TestCase):
     def test_save_checkpoint_and_upsert(self):
         batch_1 = [
             {"id": 101, "title": "Item A", "price": 1000.0},
+            {"id": None, "title": "Invalid", "price": 500.0},
             {"id": 102, "title": "Item B", "price": 2000.0},
         ]
         self.storage.save_checkpoint(batch_1, page=1, category_id=1, page_size=50)

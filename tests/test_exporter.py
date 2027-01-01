@@ -89,6 +89,14 @@ class TestExporter(unittest.TestCase):
             self.assertEqual(len(lines), 2)
             self.assertEqual(json.loads(lines[1])["id"], 2)
 
+    def test_csv_and_json_work_without_openpyxl(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = Path(tmpdir) / "no_xl.csv"
+            json_path = Path(tmpdir) / "no_xl.json"
+            with unittest.mock.patch.dict("sys.modules", {"openpyxl": None}):
+                self.assertEqual(save_to_csv(iter(self.rows), str(csv_path)), 2)
+                self.assertEqual(save_to_json(iter(self.rows), str(json_path)), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

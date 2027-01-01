@@ -29,14 +29,18 @@ class TestParser(unittest.TestCase):
         self.assertEqual(normalize_brand("bmw"), "BMW")
         self.assertEqual(normalize_brand("mercedes-benz"), "Mercedes-Benz")
         self.assertEqual(normalize_brand(None), "")
-
         self.assertEqual(guess_model("Land Rover Range Rover 2021", "Land Rover"), "Range Rover")
         self.assertEqual(guess_model("Toyota Land Cruiser 200 2019 г.", "Toyota"), "Land Cruiser 200")
         self.assertEqual(guess_model("Hyundai Santa Fe 2018", "Hyundai"), "Santa Fe")
         self.assertEqual(guess_model("Toyota", "Toyota"), "")
+        self.assertEqual(guess_model("Peugeot 2008", "Peugeot"), "2008")
+        self.assertEqual(guess_model("Peugeot 2008 2021", "Peugeot"), "2008")
+        self.assertEqual(guess_model("Mercedes-Benz 190", "Mercedes-Benz"), "190")
+
 
     def test_build_listing_url_and_extractors(self):
         expected = "https://mashina.kg/details/bmw-x5-12345"
+
         self.assertEqual(build_listing_url("bmw-x5-12345"), expected)
         self.assertEqual(build_listing_url("/details/bmw-x5-12345/"), expected)
         self.assertEqual(build_listing_url(None), "")
@@ -49,9 +53,20 @@ class TestParser(unittest.TestCase):
             "analytics_params": {"transmission": "Automatic"},
             "city": {"name": "Bishkek"},
         }
+
         self.assertEqual(extract_original_price(rec), (35000, "USD"))
         self.assertEqual(extract_text_field(rec, "transmission", "gearbox"), "Automatic")
         self.assertEqual(extract_text_field(rec, "city"), "Bishkek")
+        self.assertEqual(
+            extract_original_price({"price": 10000, "currency": {"code": "USD"}}),
+            (10000, "USD"),
+        )
+        self.assertEqual(
+            extract_original_price({"price": 10000, "currency": ["USD"]}),
+            (10000, ""),
+        )
+
+   
     def test_parse_full_item(self):
         raw = {
             "id": 12345,

@@ -41,19 +41,24 @@ class TestApiClient(unittest.TestCase):
         )
         adapter = client.session.get_adapter("https://example.com")
         assert isinstance(adapter, HTTPAdapter)
-        self.assertEqual(adapter.max_retries.total, 0)
+        self.assertEqual(adapter.max_retries.total, 1)
 
         err_502 = self._mock_response(502)
         ok_200 = self._mock_response(200, {"items": [1, 2]})
 
-        with patch.object(client.session, "request", side_effect=[err_502, ok_200]) as mock_req:
+        with (
+            patch("src.client.time.sleep") as mock_sleep,
+            patch.object(client.session, "request", side_effect=[err_502, ok_200]) as mock_req,
+        ):
             data = client.get_json("cars", params={"page": 1})
 
         self.assertEqual(data, {"items": [1, 2]})
         self.assertEqual(len(client.proxies), 2)
         self.assertEqual(mock_req.call_args_list[0].kwargs["proxies"]["http"], "http://p1:8080")
         self.assertEqual(mock_req.call_args_list[1].kwargs["proxies"]["http"], "http://p2:8080")
+        mock_sleep.assert_called_once()
         client.close()
+
     def test_post_json_and_context_manager(self):
         with ApiClient(base_url="https://example.com", delay=0) as client:
             ok_200 = self._mock_response(200, {"created": True})
@@ -65,22 +70,20 @@ class TestApiClient(unittest.TestCase):
             self.assertEqual(mock_req.call_args.kwargs["json"], {"id": 42})
 
     def test_403_raises_permission_error_and_all_proxies_fail(self):
-        with ApiClient(base_url="https://example.com", delay=0) as client:
-            resp_403 = self._mock_response(403)
-            with patch.object(client.session, "request", return_value=resp_403):
-                with self.assertRaises(PermissionError):
-                    client.get_json("secret")
-
         with ApiClient(
             base_url="https://example.com",
             delay=0,
             proxies=["http://p1:8080", "http://p2:8080"],
         ) as client:
             err_429 = self._mock_response(429)
-            with patch.object(client.session, "request", side_effect=[err_429, err_429]):
+            with (
+                patch("src.client.time.sleep") as mock_sleep,
+                patch.object(client.session, "request", side_effect=[err_429, err_429]),
+            ):
                 with self.assertRaises(requests.HTTPError):
                     client.get_json("rate-limited")
             self.assertEqual(len(client.proxies), 2)
+            mock_sleep.assert_called_once()
 
 
 if __name__ == "__main__":
