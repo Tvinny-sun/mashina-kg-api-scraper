@@ -1,6 +1,7 @@
 import argparse
 import logging
 from pathlib import Path
+import sys
 
 from src.client import ApiClient
 from src.config import (
@@ -195,6 +196,8 @@ def run(
 
         pages_processed = 0
 
+        had_error = False
+
         while True:
             if max_pages is not None and pages_processed >= max_pages:
                 break
@@ -214,6 +217,7 @@ def run(
                     f"Error on page {current_page}: {e}. "
                     f"Last saved checkpoint in DB: page {saved_page}."
                 )
+                had_error = True
                 break
 
             items = data.get("items") or []
@@ -262,6 +266,9 @@ def run(
         finally:
             storage.close()
             client.close()
+    if had_error:
+        sys.exit(1)
+
 
 
 if __name__ == "__main__":
