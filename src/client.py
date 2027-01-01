@@ -58,7 +58,7 @@ class ApiClient:
             headers.update(extra_headers)
         session.headers.update(headers)
 
-        retry_count = 0 if len(self.proxies) > 1 else RETRY_TOTAL
+        retry_count = 1 if len(self.proxies) > 1 else RETRY_TOTAL
         retry_strategy = Retry(
             total=retry_count,
             backoff_factor=RETRY_BACKOFF,
@@ -114,8 +114,12 @@ class ApiClient:
             except (PermissionError, requests.RequestException) as exc:
                 self._has_requested = True
                 last_error = exc
-                if proxy_url and len(self.proxies) > 1:
-                    logger.warning(f"Proxy error ({exc}). Switching to next proxy...")
+                if proxy_url and len(self.proxies) > 1 and attempt < max_attempts - 1:
+                    backoff = min(RETRY_BACKOFF * (attempt + 1), 10.0) + random.uniform(0.1, 0.5)
+                    logger.warning(
+                        f"Proxy error ({exc}). Waiting {backoff:.1f}s before switching to next proxy..."
+                    )
+                    time.sleep(backoff)
                     continue
                 raise
 
