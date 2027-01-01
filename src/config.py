@@ -10,9 +10,18 @@ RETRY_TOTAL = 4
 RETRY_BACKOFF = 2.0
 RETRY_STATUS_FORCELIST = [429, 500, 502, 503, 504]
 MAX_STYLED_ROWS = 50_000
-EXCEL_CENTERED_COLS = ("year", "currency", "id", "category_id", "scraped_at")
-EXCEL_PRICE_COLS = ("price",)
+EXCEL_CENTERED_COLS = (
+    "year",
+    "mileage_km",
+    "engine_volume",
+    "currency",
+    "id",
+    "category_id",
+    "scraped_at",
+)
+EXCEL_PRICE_COLS = ("price", "mileage_km")
 EXCEL_URL_COLS = ("url",)
+
 
 USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -35,6 +44,12 @@ ITEMS_SCHEMA = {
     "title": "TEXT",
     "price": "REAL",
     "currency": "TEXT",
+    "mileage_km": "INTEGER",
+    "engine_volume": "REAL",
+    "transmission": "TEXT",
+    "body_type": "TEXT",
+    "city": "TEXT",
+
     "url": "TEXT",
     "scraped_at": "TEXT",
 }

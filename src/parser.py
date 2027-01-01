@@ -78,12 +78,29 @@ def extract_original_price(record: dict) -> tuple[Any, Any]:
             return chosen.get("amount"), chosen.get("currency")
     return record.get("price"), record.get("currency")
 
+def extract_text_field(record: dict, *keys: str) -> str:
+    for key in keys:
+        val = get_nested(record, "analytics_params", key)
+        if val is None:
+            val = record.get(key)
+        if isinstance(val, dict):
+            val = val.get("name") or val.get("title") or val.get("label")
+        if val not in (None, ""):
+            return str(val).strip()
+    return ""
 
 def parse_car_item(record: dict, category_id: int = 1) -> dict:
     cost, curr = extract_original_price(record)
 
     raw_make = get_nested(record, "analytics_params", "brand") or record.get("brand") or ""
     raw_year = get_nested(record, "analytics_params", "year") or record.get("year")
+    raw_mileage = get_nested(record, "analytics_params", "mileage") or record.get("mileage") or record.get("run")
+    raw_volume = (
+        get_nested(record, "analytics_params", "engine_volume")
+        or get_nested(record, "analytics_params", "volume")
+        or record.get("engine_volume")
+        or record.get("volume")
+    )
     heading = str(record.get("title") or "").strip()
     raw_model = (
         get_nested(record, "analytics_params", "model")
@@ -100,6 +117,11 @@ def parse_car_item(record: dict, category_id: int = 1) -> dict:
         "title": heading,
         "price": cast_float(cost),
         "currency": str(curr or "").strip(),
+        "mileage_km": cast_int(raw_mileage),
+        "engine_volume": cast_float(raw_volume),
+        "transmission": extract_text_field(record, "transmission", "gearbox"),
+        "body_type": extract_text_field(record, "body_type", "body"),
+        "city": extract_text_field(record, "city", "town", "region"),
         "url": build_listing_url(record.get("slug")),
         "scraped_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
