@@ -86,11 +86,12 @@ class ScraperStorage:
         page: int,
         category_id: int = 1,
         page_size: int = 50,
+        update_checkpoint: bool = True,
     ) -> None:
         upsert_sql = self._build_upsert_sql()
         has_cat = "category_id" in self.schema
-        rows_to_upsert: list[dict] = []
 
+        rows_to_upsert: list[dict] = []
         for item in items:
             if not item.get("id"):
                 continue
@@ -102,14 +103,15 @@ class ScraperStorage:
         with self.conn:
             if rows_to_upsert:
                 self.conn.executemany(upsert_sql, rows_to_upsert)
-            self.conn.execute(
-                """
-                INSERT INTO state (key, value)
-                VALUES (?, ?)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value
-                """,
-                (self._state_key(category_id, page_size), str(page)),
-            )
+            if update_checkpoint:
+                self.conn.execute(
+                    """
+                    INSERT INTO state (key, value)
+                    VALUES (?, ?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                    """,
+                    (self._state_key(category_id, page_size), str(page)),
+                )
 
     def has_all_ids(self, item_ids: list[int | str]) -> bool:
         unique_ids = list(set(item_ids))

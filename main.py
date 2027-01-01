@@ -258,16 +258,17 @@ def run(
                         f"but 0 had a valid 'id'. API response schema may have changed."
                     )
 
-                if stop_on_existing and storage.has_all_ids([x["id"] for x in parsed_batch]):
-                    logger.info(
-                        f"Page {current_page}: all {len(parsed_batch)} items already exist in DB. Stopping early."
-                    )
-                    break
+                all_existing = stop_on_existing and storage.has_all_ids(
+                    [x["id"] for x in parsed_batch]
+                )
 
                 storage.save_checkpoint(
-                    parsed_batch, current_page, category_id, page_size=page_size
+                    parsed_batch,
+                    current_page,
+                    category_id,
+                    page_size=page_size,
+                    update_checkpoint=not stop_on_existing,
                 )
-                
                 pages_processed += 1
 
                 logger.info(
@@ -276,14 +277,23 @@ def run(
                     f"(total on site: {total_ads})"
                 )
 
-                if current_page >= total_pages:
-                    storage.reset_state(category_id, purge_data=False)
+                if all_existing:
                     logger.info(
-                        f"Full catalog pass completed for category {category_id}. "
-                        "Checkpoint reset to page 1 for future runs."
+                        f"Page {current_page}: all {len(parsed_batch)} items already existed in DB "
+                        "(updated). Stopping early."
                     )
                     break
+
+                if current_page >= total_pages:
+                    if not stop_on_existing:
+                        storage.reset_state(category_id, purge_data=False)
+                        logger.info(
+                            f"Full catalog pass completed for category {category_id}. "
+                            "Checkpoint reset to page 1 for future runs."
+                        )
+                    break
                 current_page += 1
+
         except Exception as e:
             saved_page = storage.get_last_page(category_id, page_size=page_size)
             logger.exception(
