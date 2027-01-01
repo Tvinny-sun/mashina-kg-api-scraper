@@ -33,15 +33,6 @@ class BoundedRetry(Retry):
             )
         return capped
 
-    def sleep_for_retry(self, response: Any = None) -> bool:
-        retry_after = self.get_retry_after(response)
-        if retry_after:
-            logger.warning(f"Waiting {retry_after:.1f}s due to Retry-After header...")
-            time.sleep(retry_after)
-            return True
-        return False
-
-
 class ApiClient:
     def __init__(
         self,
