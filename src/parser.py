@@ -92,7 +92,25 @@ def extract_original_price(record: dict) -> tuple[Any, str]:
 
     return raw_cost, raw_curr.strip()
 
+def extract_attribute(record: dict, *slugs: str) -> Any:
+    attrs = record.get("attributes")
+    if not isinstance(attrs, list):
+        return None
+    for slug in slugs:
+        for attr in attrs:
+            if isinstance(attr, dict) and attr.get("slug") == slug:
+                val = attr.get("value_number")
+                if val is not None:
+                    return val
+                val_text = attr.get("value_text")
+                if val_text not in (None, ""):
+                    return val_text
+    return None
+
 def extract_text_field(record: dict, *keys: str) -> str:
+    attr_val = extract_attribute(record, *keys)
+    if attr_val not in (None, ""):
+        return str(attr_val).strip()
     for key in keys:
         val = get_nested(record, "analytics_params", key)
         if val is None:
@@ -105,12 +123,21 @@ def extract_text_field(record: dict, *keys: str) -> str:
 
 def parse_car_item(record: dict, category_id: int = 1) -> dict:
     cost, curr = extract_original_price(record)
-
     raw_make = get_nested(record, "analytics_params", "brand") or record.get("brand") or ""
-    raw_year = get_nested(record, "analytics_params", "year") or record.get("year")
-    raw_mileage = get_nested(record, "analytics_params", "mileage") or record.get("mileage") or record.get("run")
+    raw_year = (
+        extract_attribute(record, "year")
+        or get_nested(record, "analytics_params", "year")
+        or record.get("year")
+    )
+    raw_mileage = (
+        extract_attribute(record, "mileage", "run")
+        or get_nested(record, "analytics_params", "mileage")
+        or record.get("mileage")
+        or record.get("run")
+    )
     raw_volume = (
-        get_nested(record, "analytics_params", "engine_volume")
+        extract_attribute(record, "engine_volume", "volume")
+        or get_nested(record, "analytics_params", "engine_volume")
         or get_nested(record, "analytics_params", "volume")
         or record.get("engine_volume")
         or record.get("volume")

@@ -125,6 +125,30 @@ class TestParser(unittest.TestCase):
         self.assertEqual(parsed["transmission"], "")
         self.assertEqual(parsed["url"], "")
 
+    def test_parse_item_from_attributes_array(self):
+        raw = {
+            "id": 10210915,
+            "title": "Kia Sorento 2.0d AT",
+            "slug": "kia-sorento-10210915",
+            "prices": [{"currency": "KGS", "amount": 1268025, "is_original": True}],
+            "attributes": [
+                {"slug": "year", "value_number": 2019.0},
+                {"slug": "mileage", "value_number": 167000.0},
+                {"slug": "engine_volume", "value_number": 2.0},
+                {"slug": "gearbox", "value_text": "автомат"},
+                {"slug": "body_type", "value_text": "внедорожник 5 дв."},
+                {"slug": "city", "value_text": "Кочкор-Ата"},
+            ],
+            "analytics_params": {"brand": "kia", "city": "kochkor-ata"},
+        }
+        parsed = parse_car_item(raw)
+        self.assertEqual(parsed["year"], 2019)
+        self.assertEqual(parsed["mileage_km"], 167000)
+        self.assertEqual(parsed["engine_volume"], 2.0)
+        self.assertEqual(parsed["transmission"], "автомат")
+        self.assertEqual(parsed["body_type"], "внедорожник 5 дв.")
+        self.assertEqual(parsed["city"], "Кочкор-Ата")
+
 
 if __name__ == "__main__":
     unittest.main()

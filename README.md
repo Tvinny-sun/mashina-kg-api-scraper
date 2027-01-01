@@ -75,10 +75,11 @@ mashina-kg-api-scraper/
 ## Console Output
 
 ```text
-2026-12-27 14:05:10 | INFO | Checkpoint found (category 1, size 50): resuming from page 2 (50 unique items already in DB).
-2026-12-27 14:05:12 | INFO | Page 2/1071 | Saved batch: 50 | Unique in DB (cat 1): 100 (total on site: 53512)
-2026-12-27 14:05:15 | INFO | Page 3/1071 | Saved batch: 50 | Unique in DB (cat 1): 150 (total on site: 53512)
-2026-12-27 14:05:16 | INFO | Export complete: 150 unique records for category 1 saved to 'output/' (CSV, XLSX).
+2027-01-01 17:14:08 | INFO | Checkpoint reset for category 1. Starting from page 1.
+2027-01-01 17:14:08 | INFO | Page 1/1058 | Saved batch: 50 | Unique in DB (cat 1): 50 (total on site: 52864)
+2027-01-01 17:14:10 | INFO | Page 2/1058 | Saved batch: 50 | Unique in DB (cat 1): 100 (total on site: 52864)
+2027-01-01 17:14:12 | INFO | Page 3/1058 | Saved batch: 50 | Unique in DB (cat 1): 150 (total on site: 52864)
+2027-01-01 17:14:13 | INFO | Export complete: 150 unique records for category 1 saved to 'output/' (CSV, XLSX).
 ```
 
 ## Example Output
