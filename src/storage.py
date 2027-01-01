@@ -107,14 +107,21 @@ class ScraperStorage:
             )
 
     def has_all_ids(self, item_ids: list[int | str]) -> bool:
-        if not item_ids:
+        unique_ids = list(set(item_ids))
+        if not unique_ids:
             return False
-        placeholders = ", ".join("?" for _ in item_ids)
-        cur = self.conn.execute(
-            f"SELECT COUNT(id) AS cnt FROM {self.table_name} WHERE id IN ({placeholders})",
-            tuple(item_ids),
-        )
-        return int(cur.fetchone()["cnt"]) == len(set(item_ids))
+        found = 0
+        chunk_size = 500
+        for i in range(0, len(unique_ids), chunk_size):
+            chunk = unique_ids[i : i + chunk_size]
+            placeholders = ", ".join("?" for _ in chunk)
+            cur = self.conn.execute(
+                f"SELECT COUNT(id) AS cnt FROM {self.table_name} WHERE id IN ({placeholders})",
+                tuple(chunk),
+            )
+            found += int(cur.fetchone()["cnt"])
+        return found == len(unique_ids)
+
 
     def reset_state(
         self, category_id: int | None = None, purge_data: bool = False
