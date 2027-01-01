@@ -81,36 +81,33 @@ def style_worksheet(ws, max_width: int = 48) -> None:
 
     col_map = {str(c.value).lower(): idx for idx, c in enumerate(ws[1], start=1)}
 
+    price_idxs = {col_map[c] for c in EXCEL_PRICE_COLS if c in col_map}
+    center_idxs = {col_map[c] for c in EXCEL_CENTERED_COLS if c in col_map}
+    url_idxs = {col_map[c] for c in EXCEL_URL_COLS if c in col_map}
+
     for r_idx, row in enumerate(ws.iter_rows(min_row=2), start=2):
         shaded = r_idx % 2 == 0
         for c_idx, cell in enumerate(row, start=1):
             cell.border = grid
-            cell.alignment = align_default
             if shaded:
                 cell.fill = alt_bg
-
             val_len = len(str(cell.value or ""))
             if val_len > col_widths.get(c_idx, 0):
                 col_widths[c_idx] = val_len
 
-        for price_col in EXCEL_PRICE_COLS:
-            if price_col in col_map:
-                p_cell = ws.cell(row=r_idx, column=col_map[price_col])
-                if isinstance(p_cell.value, (int, float)):
-                    p_cell.number_format = "#,##0"
-                    p_cell.alignment = align_right
+            if c_idx in price_idxs and isinstance(cell.value, (int, float)):
+                cell.number_format = "#,##0"
+                cell.alignment = align_right
+            elif c_idx in center_idxs:
+                cell.alignment = align_center
+            else:
+                cell.alignment = align_default
 
-        for center_col in EXCEL_CENTERED_COLS:
-            if center_col in col_map:
-                ws.cell(row=r_idx, column=col_map[center_col]).alignment = align_center
-
-        for url_col in EXCEL_URL_COLS:
-            if url_col in col_map:
-                u_cell = ws.cell(row=r_idx, column=col_map[url_col])
-                link = str(u_cell.value or "")
-                if link.startswith("http") and isinstance(u_cell, Cell):
-                    u_cell.hyperlink = link
-                    u_cell.font = url_font
+            if c_idx in url_idxs:
+                link = str(cell.value or "")
+                if link.startswith("http") and isinstance(cell, Cell):
+                    cell.hyperlink = link
+                    cell.font = url_font
 
     for idx, longest in col_widths.items():
         letter = get_column_letter(idx)
@@ -167,14 +164,24 @@ def save_to_xlsx(
 
 
 def save_to_json(rows: Iterable[dict], filepath: str) -> int:
-    data = list(rows)
-    if not data:
+    iterator = iter(rows)
+    first = next(iterator, None)
+    if first is None:
         return 0
     target = Path(filepath)
     target.parent.mkdir(parents=True, exist_ok=True)
+    count = 0
     with open(target, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    return len(data)
+        f.write("[\n")
+        for idx, record in enumerate(chain([first], iterator)):
+            if idx > 0:
+                f.write(",\n")
+            dumped = json.dumps(record, ensure_ascii=False, indent=2)
+            indented = "\n".join(f"  {line}" for line in dumped.splitlines())
+            f.write(indented)
+            count += 1
+        f.write("\n]\n")
+    return count
 
 
 def save_to_jsonl(rows: Iterable[dict], filepath: str) -> int:
