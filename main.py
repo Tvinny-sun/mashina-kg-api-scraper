@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 import sys
 
+from typing import Any
 from src.client import ApiClient
 from src.config import (
     BASE_API_URL,
@@ -14,8 +15,8 @@ from src.config import (
     LISTINGS_ENDPOINT,
     PROJECT_NAME,
 )
-from src.exporter import save_to_csv, save_to_json, save_to_jsonl, save_to_xlsx
 from src.parser import parse_car_item
+from src.exporter import save_to_csv, save_to_json, save_to_jsonl
 from src.storage import ScraperStorage
 
 
@@ -115,12 +116,16 @@ def export_data(
     formats: list[str],
 ) -> None:
     base_name = f"{PROJECT_NAME}_cat_{category_id}"
-    exporters = {
+    exporters: dict[str, tuple[Path, Any]] = {
         "csv": (out_dir / f"{base_name}.csv", save_to_csv),
-        "xlsx": (out_dir / f"{base_name}.xlsx", save_to_xlsx),
         "json": (out_dir / f"{base_name}.json", save_to_json),
         "jsonl": (out_dir / f"{base_name}.jsonl", save_to_jsonl),
     }
+    if "xlsx" in formats:
+        from src.exporter import save_to_xlsx
+
+        exporters["xlsx"] = (out_dir / f"{base_name}.xlsx", save_to_xlsx)
+
 
     exported_summary: list[str] = []
     exported_count = 0

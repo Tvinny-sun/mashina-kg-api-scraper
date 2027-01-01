@@ -5,12 +5,10 @@ import re
 from collections.abc import Iterable
 from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from openpyxl import Workbook
-from openpyxl.cell.cell import Cell
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter
+if TYPE_CHECKING:
+    from openpyxl.worksheet.worksheet import Worksheet
 
 from src.config import (
     EXCEL_CENTERED_COLS,
@@ -52,7 +50,11 @@ def save_to_csv(rows: Iterable[dict], filepath: str) -> int:
     return count
 
 
-def style_worksheet(ws, max_width: int = 48) -> None:
+def style_worksheet(ws: "Worksheet", max_width: int = 48) -> None:
+    from openpyxl.cell.cell import Cell
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
     top_bg = PatternFill(start_color="1B365D", end_color="1B365D", fill_type="solid")
     top_font = Font(color="FFFFFF", bold=True, size=11)
     alt_bg = PatternFill(start_color="F2F5F9", end_color="F2F5F9", fill_type="solid")
@@ -119,6 +121,8 @@ def save_to_xlsx(
     filepath: str,
     max_styled_rows: int = MAX_STYLED_ROWS,
 ) -> int:
+    from openpyxl import Workbook
+
     iterator = iter(rows)
     first = next(iterator, None)
     if first is None:
