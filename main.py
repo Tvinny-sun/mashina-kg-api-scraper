@@ -20,23 +20,33 @@ from src.exporter import save_to_csv, save_to_json, save_to_jsonl
 from src.storage import ScraperStorage
 
 
-def setup_logging(output_dir: Path) -> None:
-    if logging.getLogger().handlers:
-        return
+logger = logging.getLogger(PROJECT_NAME)
 
+def setup_logging(output_dir: Path) -> logging.Logger:
     output_dir.mkdir(parents=True, exist_ok=True)
     log_file = output_dir / "scraper.log"
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(message)s",
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        handler.close()
+
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+    formatter = logging.Formatter(
+        fmt="%(asctime)s | %(levelname)s | %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
-        handlers=[
-            logging.StreamHandler(),
-            logging.FileHandler(log_file, encoding="utf-8"),
-        ],
     )
 
+    stream_handler = logging.StreamHandler()
+    stream_handler.setFormatter(formatter)
+
+    file_handler = logging.FileHandler(log_file, encoding="utf-8")
+    file_handler.setFormatter(formatter)
+
+    logger.addHandler(stream_handler)
+    logger.addHandler(file_handler)
+    return logger
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -137,7 +147,7 @@ def export_data(
         try:
             count = export_fn(storage.iter_items(category_id=category_id), str(filepath))
         except PermissionError:
-            logging.error(
+            logger.error(
                 f"Cannot write '{filepath}' (file is open in another program). Skipping {fmt.upper()}."
             )
             continue
@@ -146,12 +156,12 @@ def export_data(
             exported_summary.append(fmt.upper())
 
     if exported_summary:
-        logging.info(
+        logger.info(
             f"Export complete: {exported_count} unique records for category {category_id} "
             f"saved to '{out_dir}/' ({', '.join(exported_summary)})."
         )
     else:
-        logging.info(
+        logger.info(
             f"Finished run for category {category_id}, but no records were available to export."
         )
 
@@ -184,7 +194,7 @@ def run(
     try:
         if reset or purge:
             storage.reset_state(category_id, purge_data=purge)
-            logging.info(
+            logger.info(
                 f"Checkpoint reset for category {category_id}. Starting from page 1."
             )
 
@@ -192,7 +202,7 @@ def run(
             current_page = start_page
         elif stop_on_existing:
             current_page = 1
-            logging.info(
+            logger.info(
                 "Incremental mode (--stop-on-existing): starting from page 1 to check newest listings."
             )
         else:
@@ -200,7 +210,7 @@ def run(
             current_page = last_saved + 1 if last_saved > 0 else 1
             if last_saved > 0:
                 existing_count = storage.count_items(category_id)
-                logging.info(
+                logger.info(
                     f"Checkpoint found (category {category_id}, size {page_size}): "
                     f"resuming from page {current_page} ({existing_count} unique items already in DB)."
                 )
@@ -224,7 +234,7 @@ def run(
                 data = client.get_json(LISTINGS_ENDPOINT, params=params)
             except Exception as e:
                 saved_page = storage.get_last_page(category_id, page_size=page_size)
-                logging.error(
+                logger.error(
                     f"Error on page {current_page}: {e}. "
                     f"Last saved checkpoint in DB: page {saved_page}."
                 )
@@ -236,7 +246,7 @@ def run(
             total_ads = data.get("total", 0)
 
             if not items:
-                logging.info("No more items returned. Finishing scraping.")
+                logger.info("No more items returned. Finishing scraping.")
                 break
 
             parsed_batch = [
@@ -251,7 +261,7 @@ def run(
                 )
 
             if stop_on_existing and storage.has_all_ids([x["id"] for x in parsed_batch]):
-                logging.info(
+                logger.info(
                     f"Page {current_page}: all {len(parsed_batch)} items already exist in DB. Stopping early."
                 )
                 break
@@ -261,7 +271,7 @@ def run(
             )
             pages_processed += 1
 
-            logging.info(
+            logger.info(
                 f"Page {current_page}/{total_pages} | Saved batch: {len(parsed_batch)} | "
                 f"Unique in DB (cat {category_id}): {storage.count_items(category_id)} "
                 f"(total on site: {total_ads})"
@@ -277,6 +287,9 @@ def run(
         finally:
             storage.close()
             client.close()
+            for handler in list(logger.handlers):
+                logger.removeHandler(handler)
+                handler.close()
     if had_error:
         sys.exit(1)
 
