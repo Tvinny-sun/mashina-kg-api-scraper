@@ -75,6 +75,22 @@ class TestMainCLI(unittest.TestCase):
             self.assertEqual(len(csv_files), 1)
             self.assertEqual(len(json_files), 1)
 
+    def test_all_exports_blocked_exits_with_code_1(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            out_dir = Path(tmpdir) / "out"
+            mock_client = MagicMock()
+            mock_client.get_json.return_value = {
+                "items": [{"id": 21, "title": "Audi A4 2020", "brand": "audi", "year": 2020}],
+                "pages": 1,
+                "total": 1,
+            }
+
+            with patch("main.ApiClient", return_value=mock_client):
+                with patch("src.exporter.save_to_xlsx", side_effect=PermissionError("File is open")):
+                    with self.assertRaises(SystemExit) as cm:
+                        app.run(output_dir=str(out_dir), formats=["xlsx"])
+                    self.assertEqual(cm.exception.code, 1)
+
     def test_network_error_exits_with_code_1(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             out_dir = Path(tmpdir) / "out"
@@ -88,7 +104,7 @@ class TestMainCLI(unittest.TestCase):
             self.assertEqual(cm.exception.code, 1)
 
     def test_isolated_logger_switches_output_dirs(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             dir_1 = Path(tmpdir) / "run_1"
             dir_2 = Path(tmpdir) / "run_2"
             mock_client = MagicMock()

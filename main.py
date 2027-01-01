@@ -335,16 +335,14 @@ def run(
 
     finally:
         try:
-            export_data(storage, out_dir, category_id, active_formats)
+            if not export_data(storage, out_dir, category_id, active_formats):
+                had_error = True
         finally:
-            storage.close()
-            client.close()
             for handler in list(logger.handlers):
                 logger.removeHandler(handler)
                 handler.close()
     if had_error:
         sys.exit(1)
-
 
 
 if __name__ == "__main__":
