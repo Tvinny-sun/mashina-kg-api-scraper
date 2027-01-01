@@ -45,7 +45,6 @@ def normalize_brand(raw: Any) -> str:
         return text.upper()
     return "-".join(seg.capitalize() for seg in text.split("-"))
 
-
 def guess_model(heading: str, make: str) -> str:
     cleaned = heading.strip()
     if not cleaned or not make:
@@ -54,9 +53,14 @@ def guess_model(heading: str, make: str) -> str:
     pattern = "|".join(re.escape(v) for v in sorted(make_variants, key=len, reverse=True) if v)
     rx = re.compile(rf"^(?:{pattern})(?:\s+|$)", re.IGNORECASE)
     cleaned = rx.sub("", cleaned, count=1).strip()
-    cleaned = re.sub(r"[\s,]+(?:19|20)\d{2}(?:\s*(?:г\.?|года?|р\.?))?$", "", cleaned, flags=re.IGNORECASE).strip()
+    year_match = re.match(
+        r"^(.+?)(?:[\s,]+(?:19|20)\d{2}(?:\s*(?:г\.?|года?|р\.?))?)$",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    if year_match:
+        cleaned = year_match.group(1).strip()
     return cleaned
-
 
 def build_listing_url(raw_slug: Any) -> str:
     slug = str(raw_slug or "").strip("/")
@@ -67,16 +71,26 @@ def build_listing_url(raw_slug: Any) -> str:
     return f"{BASE_SITE_URL}/details/{slug}"
 
 
-def extract_original_price(record: dict) -> tuple[Any, Any]:
+def extract_original_price(record: dict) -> tuple[Any, str]:
     prices = record.get("prices")
+    raw_curr: Any = record.get("currency")
+    raw_cost: Any = record.get("price")
+
     if isinstance(prices, list) and prices:
         chosen = next(
             (p for p in prices if isinstance(p, dict) and p.get("is_original") is True),
             prices[0] if isinstance(prices[0], dict) else None,
         )
         if chosen and chosen.get("amount") is not None:
-            return chosen.get("amount"), chosen.get("currency")
-    return record.get("price"), record.get("currency")
+            raw_cost = chosen.get("amount")
+            raw_curr = chosen.get("currency")
+
+    if isinstance(raw_curr, dict):
+        raw_curr = raw_curr.get("code") or raw_curr.get("name") or ""
+    elif not isinstance(raw_curr, str):
+        raw_curr = ""
+
+    return raw_cost, raw_curr.strip()
 
 def extract_text_field(record: dict, *keys: str) -> str:
     for key in keys:
