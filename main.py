@@ -209,138 +209,138 @@ def run(
     setup_logging(out_dir)
     active_formats = formats or ["csv", "xlsx"]
 
-    storage = ScraperStorage(str(out_dir / f"{PROJECT_NAME}.db"))
-    client = ApiClient(
-        base_url=BASE_API_URL,
-        delay=delay,
-        referer=f"{BASE_SITE_URL}/",
-        proxies=proxy,
-    )
-
+    had_error = False
     try:
-        if reset or purge:
-            storage.reset_state(category_id, purge_data=purge)
-            logger.info(
-                f"Checkpoint reset for category {category_id}. Starting from page 1."
-            )
-
-        if stop_on_existing:
-            current_page = 1
-            if start_page is not None and start_page != 1:
-                logger.warning(
-                    "--start-page is ignored when --stop-on-existing is enabled; starting from page 1."
-                )
-            logger.info(
-                "Incremental mode (--stop-on-existing): starting from page 1 to check newest listings."
-            )
-        elif start_page is not None:
-            current_page = start_page
-        else:
-            last_saved = storage.get_last_page(category_id, page_size=page_size)
-            current_page = last_saved + 1 if last_saved > 0 else 1
-            if last_saved > 0:
-                existing_count = storage.count_items(category_id)
+        with (
+            ScraperStorage(str(out_dir / f"{PROJECT_NAME}.db")) as storage,
+            ApiClient(
+                base_url=BASE_API_URL,
+                delay=delay,
+                referer=f"{BASE_SITE_URL}/",
+                proxies=proxy,
+            ) as client,
+        ):
+            if reset or purge:
+                storage.reset_state(category_id, purge_data=purge)
                 logger.info(
-                    f"Checkpoint found (category {category_id}, size {page_size}): "
-                    f"resuming from page {current_page} ({existing_count} unique items already in DB)."
+                    f"Checkpoint reset for category {category_id}. Starting from page 1."
                 )
 
-        pages_processed = 0
-
-        had_error = False
-
-        try:
-            while True:
-                if max_pages is not None and pages_processed >= max_pages:
-                    break
-
-                params = {
-                    **DEFAULT_QUERY_PARAMS,
-                    "category_id": category_id,
-                    "page": current_page,
-                    "size": page_size,
-                }
-
-                data = client.get_json(LISTINGS_ENDPOINT, params=params)
-                if not isinstance(data, dict):
-                    raise ValueError(f"Expected dict response on page {current_page}, got {type(data).__name__}.")
-
-                raw_items = data.get("items")
-                raw_pages = data.get("pages")
-                if not isinstance(raw_items, list) or isinstance(raw_pages, bool) or not isinstance(raw_pages, int):
-                    raise ValueError(f"Unexpected API schema on page {current_page}: missing valid 'items' or 'pages'.")
-                total_pages = raw_pages
-                total_ads = data.get("total", 0)
-
-                if not raw_items:
-                    logger.info("No more items returned. Finishing scraping.")
-                    break
-
-                parsed_batch = [
-                    item
-                    for raw in raw_items
-                    if isinstance(raw, dict)
-                    and (item := parse_car_item(raw, category_id=category_id)).get("id") is not None
-                ]
-                if not parsed_batch:
-                    raise ValueError(
-                        f"API returned {len(raw_items)} items on page {current_page}, "
-                        f"but 0 had a valid 'id'. API response schema may have changed."
+            if stop_on_existing:
+                current_page = 1
+                if start_page is not None and start_page != 1:
+                    logger.warning(
+                        "--start-page is ignored when --stop-on-existing is enabled; starting from page 1."
                     )
-
-                all_existing = stop_on_existing and storage.has_all_ids(
-                    [x["id"] for x in parsed_batch],
-                    category_id=category_id,
-                )
-
-                storage.save_checkpoint(
-                    parsed_batch,
-                    current_page,
-                    category_id,
-                    page_size=page_size,
-                    update_checkpoint=not stop_on_existing,
-                )
-                pages_processed += 1
-
                 logger.info(
-                    f"Page {current_page}/{total_pages} | Saved batch: {len(parsed_batch)} | "
-                    f"Unique in DB (cat {category_id}): {storage.count_items(category_id)} "
-                    f"(total on site: {total_ads})"
+                    "Incremental mode (--stop-on-existing): starting from page 1 to check newest listings."
                 )
-
-                if all_existing:
+            elif start_page is not None:
+                current_page = start_page
+            else:
+                last_saved = storage.get_last_page(category_id, page_size=page_size)
+                current_page = last_saved + 1 if last_saved > 0 else 1
+                if last_saved > 0:
+                    existing_count = storage.count_items(category_id)
                     logger.info(
-                        f"Page {current_page}: all {len(parsed_batch)} items already existed in DB "
-                        "(updated). Stopping early."
+                        f"Checkpoint found (category {category_id}, size {page_size}): "
+                        f"resuming from page {current_page} ({existing_count} unique items already in DB)."
                     )
-                    break
 
-                if current_page >= total_pages:
-                    if not stop_on_existing:
-                        storage.reset_state(category_id, purge_data=False)
-                        logger.info(
-                            f"Full catalog pass completed for category {category_id}. "
-                            "Checkpoint reset to page 1 for future runs."
+            pages_processed = 0
+
+            try:
+                while True:
+                    if max_pages is not None and pages_processed >= max_pages:
+                        break
+
+                    params = {
+                        **DEFAULT_QUERY_PARAMS,
+                        "category_id": category_id,
+                        "page": current_page,
+                        "size": page_size,
+                    }
+
+                    data = client.get_json(LISTINGS_ENDPOINT, params=params)
+                    if not isinstance(data, dict):
+                        raise ValueError(f"Expected dict response on page {current_page}, got {type(data).__name__}.")
+
+                    raw_items = data.get("items")
+                    raw_pages = data.get("pages")
+                    if not isinstance(raw_items, list) or isinstance(raw_pages, bool) or not isinstance(raw_pages, int):
+                        raise ValueError(f"Unexpected API schema on page {current_page}: missing valid 'items' or 'pages'.")
+                    total_pages = raw_pages
+                    total_ads = data.get("total", 0)
+
+                    if not raw_items:
+                        logger.info("No more items returned. Finishing scraping.")
+                        break
+
+                    parsed_batch = [
+                        item
+                        for raw in raw_items
+                        if isinstance(raw, dict)
+                        and (item := parse_car_item(raw, category_id=category_id)).get("id") is not None
+                    ]
+                    if not parsed_batch:
+                        raise ValueError(
+                            f"API returned {len(raw_items)} items on page {current_page}, "
+                            f"but 0 had a valid 'id'. API response schema may have changed."
                         )
-                    break
-                current_page += 1
 
-        except Exception as e:
-            saved_page = storage.get_last_page(category_id, page_size=page_size)
-            logger.exception(
-                f"Error on page {current_page}: {e}. "
-                f"Last saved checkpoint in DB: page {saved_page}."
-            )
-            had_error = True
+                    all_existing = stop_on_existing and storage.has_all_ids(
+                        [x["id"] for x in parsed_batch],
+                        category_id=category_id,
+                    )
 
-    finally:
-        try:
-            if not export_data(storage, out_dir, category_id, active_formats):
+                    storage.save_checkpoint(
+                        parsed_batch,
+                        current_page,
+                        category_id,
+                        page_size=page_size,
+                        update_checkpoint=not stop_on_existing,
+                    )
+                    pages_processed += 1
+
+                    logger.info(
+                        f"Page {current_page}/{total_pages} | Saved batch: {len(parsed_batch)} | "
+                        f"Unique in DB (cat {category_id}): {storage.count_items(category_id)} "
+                        f"(total on site: {total_ads})"
+                    )
+
+                    if all_existing:
+                        logger.info(
+                            f"Page {current_page}: all {len(parsed_batch)} items already existed in DB "
+                            "(updated). Stopping early."
+                        )
+                        break
+
+                    if current_page >= total_pages:
+                        if not stop_on_existing:
+                            storage.reset_state(category_id, purge_data=False)
+                            logger.info(
+                                f"Full catalog pass completed for category {category_id}. "
+                                "Checkpoint reset to page 1 for future runs."
+                            )
+                        break
+                    current_page += 1
+
+            except Exception as e:
+                saved_page = storage.get_last_page(category_id, page_size=page_size)
+                logger.exception(
+                    f"Error on page {current_page}: {e}. "
+                    f"Last saved checkpoint in DB: page {saved_page}."
+                )
                 had_error = True
-        finally:
-            for handler in list(logger.handlers):
-                logger.removeHandler(handler)
-                handler.close()
+
+            finally:
+                if not export_data(storage, out_dir, category_id, active_formats):
+                    had_error = True
+    finally:
+        for handler in list(logger.handlers):
+            logger.removeHandler(handler)
+            handler.close()
+
     if had_error:
         sys.exit(1)
 

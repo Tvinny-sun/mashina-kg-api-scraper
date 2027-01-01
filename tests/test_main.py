@@ -39,6 +39,7 @@ class TestMainCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             out_dir = Path(tmpdir) / "out"
             mock_client = MagicMock()
+            mock_client.__enter__.return_value = mock_client
             mock_client.get_json.return_value = {
                 "items": [{"id": 10, "title": "BMW X5 2020", "brand": "bmw", "year": 2020}],
                 "pages": 5,
@@ -60,6 +61,7 @@ class TestMainCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             out_dir = Path(tmpdir) / "out"
             mock_client = MagicMock()
+            mock_client.__enter__.return_value = mock_client
             mock_client.get_json.return_value = {
                 "items": [{"id": 20, "title": "Audi A6 2019", "brand": "audi", "year": 2019}],
                 "pages": 1,
@@ -79,6 +81,7 @@ class TestMainCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             out_dir = Path(tmpdir) / "out"
             mock_client = MagicMock()
+            mock_client.__enter__.return_value = mock_client
             mock_client.get_json.return_value = {
                 "items": [{"id": 21, "title": "Audi A4 2020", "brand": "audi", "year": 2020}],
                 "pages": 1,
@@ -95,6 +98,7 @@ class TestMainCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             out_dir = Path(tmpdir) / "out"
             mock_client = MagicMock()
+            mock_client.__enter__.return_value = mock_client
             mock_client.get_json.side_effect = requests.RequestException("Network down")
 
             with patch("main.ApiClient", return_value=mock_client):
@@ -108,6 +112,7 @@ class TestMainCLI(unittest.TestCase):
             dir_1 = Path(tmpdir) / "run_1"
             dir_2 = Path(tmpdir) / "run_2"
             mock_client = MagicMock()
+            mock_client.__enter__.return_value = mock_client
             mock_client.get_json.return_value = {"items": [], "pages": 1, "total": 0}
 
             with patch("main.ApiClient", return_value=mock_client):
@@ -123,6 +128,7 @@ class TestMainCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             out_dir = Path(tmpdir) / "out"
             mock_client = MagicMock()
+            mock_client.__enter__.return_value = mock_client
             mock_client.get_json.return_value = {"message": "blocked"}
             with patch("main.ApiClient", return_value=mock_client):
                 with self.assertRaises(SystemExit) as cm:
@@ -135,6 +141,7 @@ class TestMainCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             out_dir = Path(tmpdir) / "out"
             mock_client = MagicMock()
+            mock_client.__enter__.return_value = mock_client
             mock_client.get_json.return_value = {
                 "items": [{"id": 10, "title": "BMW X5 2020", "brand": "bmw", "price": 100}],
                 "pages": 1,
