@@ -138,8 +138,11 @@ def _first_not_none(*values: Any) -> Any:
 
 def _is_electric(record: dict, heading: str, volume: float | None) -> bool:
     fuel = extract_text_field(record, "fuel_type", "engine_type", "fuel").lower()
-    if any(tag in fuel for tag in ("электр", "electr", "ev")):
-        return True
+    if fuel:
+        if any(tag in fuel for tag in ("бензин", "дизел", "gas", "petrol", "diesel", "гибрид", "hybrid", "газ")):
+            return False
+        if any(tag in fuel for tag in ("электр", "electr", "ev")):
+            return True
     if re.search(r"(?:^|\b)(?:электро|electric|ev)(?:\b|$)", heading, re.IGNORECASE):
         return True
     return volume is not None and volume > 10.0
