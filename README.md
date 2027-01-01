@@ -36,8 +36,14 @@ A fast, resilient Python scraper for extracting vehicle listings from **[mashina
 | `title` | `str` | Original listing title | `BMW X5 2020` |
 | `price` | `float \| null` | Numeric listing price | `35000.0` |
 | `currency` | `str` | Price currency code | `USD`, `KGS` |
+| `mileage_km` | `int \| null` | Vehicle mileage in kilometers | `85000` |
+| `engine_volume` | `float \| null` | Engine displacement in liters | `3.0` |
+| `transmission` | `str` | Gearbox / transmission type | `Automatic` |
+| `body_type` | `str` | Vehicle body style | `SUV` |
+| `city` | `str` | Listing location city | `Bishkek` |
 | `url` | `str` | Direct link to the listing page | `https://mashina.kg...` |
 | `scraped_at` | `str` | UTC extraction timestamp (ISO 8601) | `2026-12-27T14:05:12Z` |
+
 
 ## Project Structure
 
@@ -58,7 +64,6 @@ mashina-kg-api-scraper/
 │   └── test_storage.py     # Unit tests for dynamic SQLite schema, upserts, and checkpoints
 ├── output/                 # Auto-created directory for DB, logs, and exports (gitignored)
 ├── main.py                 # CLI entry point with argument parsing and fail-safe export
-├── CLIENT_GUIDE.md         # Ready-to-use setup instructions for end users
 ├── requirements.txt        # Python package dependencies
 ├── LICENSE                 # MIT License
 └── README.md               # Project overview and usage guide
@@ -119,7 +124,7 @@ mashina-kg-api-scraper/
 - `--proxy` — optional HTTP/SOCKS5 proxy URL or comma-separated list for rotation (e.g. `http://p1:8080,http://p2:8080`).
 - `--output-dir` — custom directory path for saving SQLite DB, logs, and exported files (default: `output/`).
 - `--formats` — output export formats: `csv`, `xlsx`, `json`, `jsonl` (default: `csv xlsx`).
-- `--stop-on-existing` — stops scraping early when a page contains only items already saved in SQLite.
+- `--stop-on-existing` — starts from page 1 and stops early when a page contains only items already saved in SQLite.
 - `--reset` — clears saved SQLite checkpoint state for the selected category to restart from page 1.
 - `--purge` — deletes all previously saved listings for the selected category from SQLite before scraping (implies `--reset`).
 
