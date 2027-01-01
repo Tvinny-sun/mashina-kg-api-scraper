@@ -67,12 +67,20 @@ def build_listing_url(raw_slug: Any) -> str:
     return f"{BASE_SITE_URL}/details/{slug}"
 
 
+def extract_original_price(record: dict) -> tuple[Any, Any]:
+    prices = record.get("prices")
+    if isinstance(prices, list) and prices:
+        chosen = next(
+            (p for p in prices if isinstance(p, dict) and p.get("is_original") is True),
+            prices[0] if isinstance(prices[0], dict) else None,
+        )
+        if chosen and chosen.get("amount") is not None:
+            return chosen.get("amount"), chosen.get("currency")
+    return record.get("price"), record.get("currency")
+
+
 def parse_car_item(record: dict, category_id: int = 1) -> dict:
-    cost = get_nested(record, "prices", 0, "amount")
-    curr = get_nested(record, "prices", 0, "currency")
-    if cost is None:
-        cost = record.get("price")
-        curr = record.get("currency")
+    cost, curr = extract_original_price(record)
 
     raw_make = get_nested(record, "analytics_params", "brand") or record.get("brand") or ""
     raw_year = get_nested(record, "analytics_params", "year") or record.get("year")
