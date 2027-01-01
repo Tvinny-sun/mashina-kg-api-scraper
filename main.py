@@ -185,7 +185,7 @@ def run(
             )
         else:
             last_saved = storage.get_last_page(category_id, page_size=page_size)
-            current_page = last_saved if last_saved > 0 else 1
+            current_page = last_saved + 1 if last_saved > 0 else 1
             if last_saved > 0:
                 existing_count = storage.count_items(category_id)
                 logging.info(
