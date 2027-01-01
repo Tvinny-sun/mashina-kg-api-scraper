@@ -6,11 +6,13 @@ from itertools import cycle
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+from typing import Any
 
 from src.config import (
     DEFAULT_DELAY,
     DEFAULT_HEADERS,
     DEFAULT_TIMEOUT,
+    MAX_RETRY_WAIT,
     RETRY_BACKOFF,
     RETRY_STATUS_FORCELIST,
     RETRY_TOTAL,
@@ -18,6 +20,29 @@ from src.config import (
 )
 
 logger = logging.getLogger(__name__)
+
+MAX_RETRY_WAIT = 15.0
+
+
+class BoundedRetry(Retry):
+    def get_retry_after(self, response: Any) -> float | None:
+        retry_after = super().get_retry_after(response)
+        if retry_after is None:
+            return None
+        capped = min(max(retry_after, 0.0), MAX_RETRY_WAIT)
+        if retry_after > MAX_RETRY_WAIT:
+            logger.warning(
+                f"Server Retry-After={retry_after:.1f}s capped to {capped:.1f}s."
+            )
+        return capped
+
+    def sleep_for_retry(self, response: Any = None) -> bool:
+        retry_after = self.get_retry_after(response)
+        if retry_after:
+            logger.warning(f"Waiting {retry_after:.1f}s due to Retry-After header...")
+            time.sleep(retry_after)
+            return True
+        return False
 
 
 class ApiClient:
@@ -59,9 +84,10 @@ class ApiClient:
         session.headers.update(headers)
 
         retry_count = 1 if len(self.proxies) > 1 else RETRY_TOTAL
-        retry_strategy = Retry(
+        retry_strategy = BoundedRetry(
             total=retry_count,
             backoff_factor=RETRY_BACKOFF,
+            backoff_max=MAX_RETRY_WAIT,
             status_forcelist=RETRY_STATUS_FORCELIST,
             allowed_methods=["GET", "POST"],
         )

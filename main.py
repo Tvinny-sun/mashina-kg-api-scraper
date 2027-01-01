@@ -48,40 +48,55 @@ def setup_logging(output_dir: Path) -> logging.Logger:
     logger.addHandler(file_handler)
     return logger
 
+def _positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError(f"must be a positive integer (> 0), got {value}")
+    return parsed
+
+
+def _non_negative_float(value: str) -> float:
+    parsed = float(value)
+    if parsed < 0 or parsed != parsed or parsed in (float("inf"), float("-inf")):
+        raise argparse.ArgumentTypeError(f"must be a finite non-negative number (>= 0), got {value}")
+    return parsed
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Universal Catalog JSON API Scraper"
     )
     parser.add_argument(
         "--start-page",
-        type=int,
+        type=_positive_int,
         default=None,
         help="Page to start scraping from (default: resume from last checkpoint)",
     )
     parser.add_argument(
         "--max-pages",
-        type=int,
+        type=_positive_int,
         default=None,
         help="Maximum number of pages to scrape in this run (None = all pages)",
     )
     parser.add_argument(
         "--size",
-        type=int,
+        type=_positive_int,
         default=DEFAULT_PAGE_SIZE,
         help=f"Number of listings per API request (default: {DEFAULT_PAGE_SIZE})",
     )
     parser.add_argument(
         "--category-id",
-        type=int,
+        type=_positive_int,
         default=DEFAULT_CATEGORY_ID,
         help=f"Category ID (default: {DEFAULT_CATEGORY_ID})",
     )
     parser.add_argument(
         "--delay",
-        type=float,
+        type=_non_negative_float,
         default=DEFAULT_DELAY,
         help=f"Base delay in seconds between requests (default: {DEFAULT_DELAY})",
     )
+
     parser.add_argument(
         "--proxy",
         type=str,
